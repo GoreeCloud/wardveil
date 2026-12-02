@@ -8,14 +8,14 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILE = ROOT / "deploy" / "clamav" / "compose.yaml"
-EXPECTED_DIGEST = "sha256:ed2ee243029c1f3c2e13c1eadd835fbca239bbbb80bbde06627f7676a17314f2"
+EXPECTED_DIGEST = "sha256:ca5bf3e02432df21b3896d62117c6fe1458bc40a509bed8ef82c6e308a2144c4"
 
 
 class PrivateClamavComposeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         source = FILE.read_text(encoding="utf-8")
-        pinned_image = "image: docker.io/clamav/clamav:1.5.4@" + EXPECTED_DIGEST
+        pinned_image = "image: docker.io/clamav/clamav:1.5.5@" + EXPECTED_DIGEST
         if pinned_image not in source:
             raise AssertionError("reviewed official image digest is missing")
         # Compose is required. Never fall back to line-based YAML guesses.
@@ -83,7 +83,7 @@ class PrivateClamavComposeTest(unittest.TestCase):
                       'then exit 0; fi\nexit 1\n'),
             'sigtool': ('#!/bin/sh\nprintf "Version: %s\\n" "$MOCK_DISK_VERSION"\n'
                         'if [ "$MOCK_SIG_VERIFIED" = 1 ]; then printf "Verification OK.\\n"; fi\n'),
-            'clamdscan': '#!/bin/sh\nprintf "ClamAV 1.5.4/%s/test\\n" "$MOCK_LOADED_VERSION"\n',
+            'clamdscan': '#!/bin/sh\nprintf "ClamAV 1.5.5/%s/test\\n" "$MOCK_LOADED_VERSION"\n',
         }
         with tempfile.TemporaryDirectory(prefix='wardveil-clamav-health-') as tmp:
             for name, script in tools.items():

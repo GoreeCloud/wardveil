@@ -5,7 +5,7 @@
 ## Boundary
 
 - Target **VPS Mesh only** under the current infrastructure policy.
-- Image: official Cisco Talos `clamav/clamav` Linux/amd64 **1.5.4**, pinned to the independently resolved image manifest digest in `compose.yaml`. Treat its digest as immutable until reviewed and deliberately updated. This is third-party GPLv2 software, **not** relicensed under Wardveil Apache-2.0.
+- Image: official Cisco Talos `clamav/clamav` Linux/amd64 **1.5.5**, pinned to the independently resolved image manifest digest in `compose.yaml`. Treat its digest as immutable until reviewed and deliberately updated. This is third-party GPLv2 software, **not** relicensed under Wardveil Apache-2.0.
 - Run ClamD and FreshClam with the image's official `/init-unprivileged` entrypoint as `clamav`. FreshClam needs outbound network access for public signature updates. The dedicated Compose bridge has **no host port publishing**, and neither ClamD's unauthenticated TCP port 3310 nor milter 7357 is exposed.
 - The only persistent content is a named volume for public malware signature databases. Do **not** mount host directories, home folders, upload stores, backups, credentials, browser sessions or customer samples into this container. Docker volume and container control are root-equivalent: restrict operators independently.
 - Read-only container root, dropped Linux capabilities, no-new-privileges, bounded RAM/CPU/PIDs and private temporary filesystems reduce but do not eliminate risk. The ClamAV vendor recommends **at least 4 GiB** available to the container because temporary signature-update and reload demand can exceed a previously tested 2 GiB limit; the 4 GiB cap is a ceiling, not reserved memory. Verify host headroom and image release guidance before changing it. The image's default internal ClamD socket is **not** mounted outside the container. No other service is allowed access to this backend until Wardveil's owner-attested and Identity-authorized worker passes its independent integration gates.
@@ -44,3 +44,32 @@ This compose file has no published port and never modifies an existing GoreeClou
 The bounded Unix-socket scan adapter and development-only owner-held coordinator were ported onto protected main via [PR #37](https://github.com/GoreeCloud/wardveil/pull/37) and [PR #38](https://github.com/GoreeCloud/wardveil/pull/38). The old source branches and their stacked successors remain unmerged and should **not** be merged directly over newer main; reconcile only verified parts of the remaining dependency chain. Neither merged component is wired to a real Identity-authenticated source owner or this private VPS engine. A lab test with synthetic signatures is **not** authoritative verification of FreshClam's real CLD/CVD database. The development-only `VerifiedCVDReadiness` draft deliberately rejects ordinary FreshClam-managed CLD databases; do not bypass it, substitute fake readiness, or promote the API until a reviewed real update-state verifier is implemented.
 
 Primary references: [ClamAV official Docker deployment](https://docs.clamav.net/manual/Installing/Docker.html), [ClamAV security releases](https://www.clamav.net/downloads), [Wardveil scan contract](../../docs/scan-contract.md).
+
+## Security refresh and admission checkpoint — December 2, 2026
+
+The [vendor's November 18, 2026 security release](https://blog.clamav.net/2026/11/clamav-155-147-security-patch-release.html)
+supersedes 1.5.4. Do not start the previous pin. The official registry
+Linux/amd64 manifest for 1.5.5 was resolved and independently SHA-256
+checked, including its configuration blob:
+
+- Multi-platform index: sha256:cc5dfc094ba3afcec914ce00a860e9263d24ac6625131fc69c943cdd2bae5f56
+- Linux/amd64 manifest: sha256:ca5bf3e02432df21b3896d62117c6fe1458bc40a509bed8ef82c6e308a2144c4
+- Image configuration: sha256:79663bcf65da865cdba2567bb610a5dc34a03ef504cb4c27eb13dcbc1ae523ec
+
+The Compose pin and strict engine audit must change together. A matching
+registry digest is not a signed provenance or complete dependency CVE
+assessment. The release fixes include unsafe logging, malformed-file
+handling and extraction resource-limit issues; retaining an obsolete
+engine as an automatic fallback is not acceptable.
+
+VPS Mesh admission inventory: x86_64, Docker 28.5.2, Compose 2.40.3,
+approximately 12 GiB available RAM and 75 GiB free root storage; no
+existing ClamAV container, named volume/network, or scanner-port listener
+was observed. Swap usage and production workload continuity still merit
+review before allocating 4 GiB to the scanner. Existing Kopia health
+passes but independent owner-held recovery remains unverified. No
+deployment is authorized solely by this source refresh, image staging,
+Compose parsing, or an UNREADY audit. Keep the service stopped until
+admission and owner-source authorization/privacy/security gates are
+reviewed. No file scan, signature readiness, or production acceptance
+is claimed.

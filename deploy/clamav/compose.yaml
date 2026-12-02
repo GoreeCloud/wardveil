@@ -1,11 +1,11 @@
 # Wardveil backend-only ClamAV staging; no HTTP API, host mount or published port.
-# Provenance: official Cisco Talos ClamAV 1.5.4 Linux amd64 image digest,
+# Provenance: official Cisco Talos ClamAV 1.5.5 Linux amd64 image digest,
 # independently resolved through Docker Hub registry and inspected before use.
 name: wardveil-clamav
 
 services:
   clamd:
-    image: docker.io/clamav/clamav:1.5.4@sha256:ed2ee243029c1f3c2e13c1eadd835fbca239bbbb80bbde06627f7676a17314f2
+    image: docker.io/clamav/clamav:1.5.5@sha256:ca5bf3e02432df21b3896d62117c6fe1458bc40a509bed8ef82c6e308a2144c4
     platform: linux/amd64
     pull_policy: never
     user: clamav

@@ -12,7 +12,7 @@ audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 
 NOW = datetime(2026, 11, 17, 21, 0, tzinfo=timezone.utc)
-VERSION = "ClamAV 1.5.4/28186/Tue Nov 17 06:30:05 2026"
+VERSION = "ClamAV 1.5.5/28186/Tue Nov 17 06:30:05 2026"
 DATABASE = ("File: /var/lib/clamav/daily.cld\n"
             "Build time: 17 Nov 2026 06:30 +0000\n"
             "Version: 28186\nSignatures: 355871\nVerification OK.\n")
@@ -85,6 +85,14 @@ class AuditTests(unittest.TestCase):
                 state = copy.deepcopy(snapshot())
                 state[path[0]][path[1]] = value
                 self.assertIn(expected, self.verify(obj=state)["reasons"])
+
+    def test_previous_vulnerable_engine_and_image_denied(self):
+        self.assertIn("INVALID_LOADED_ENGINE_VERSION",
+                      self.verify(engine=VERSION.replace("1.5.5", "1.5.4"))["reasons"])
+        obj = snapshot()
+        obj["Config"]["Image"] = ("docker.io/clamav/clamav:1.5.4@"
+            "sha256:ed2ee243029c1f3c2e13c1eadd835fbca239bbbb80bbde06627f7676a17314f2")
+        self.assertIn("IMAGE_DIGEST_MISMATCH", self.verify(obj=obj)["reasons"])
 
     def test_denies_malformed_signature_metadata(self):
         for bad in [
