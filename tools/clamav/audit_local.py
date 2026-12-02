@@ -8,8 +8,8 @@ import subprocess
 import sys
 
 CONTAINER = "wardveil-clamav-clamd-1"
-IMAGE = ("docker.io/clamav/clamav:1.5.4@"
-         "sha256:ed2ee243029c1f3c2e13c1eadd835fbca239bbbb80bbde06627f7676a17314f2")
+IMAGE = ("docker.io/clamav/clamav:1.5.5@"
+         "sha256:ca5bf3e02432df21b3896d62117c6fe1458bc40a509bed8ef82c6e308a2144c4")
 VOLUME = "wardveil_clamav_signatures"
 NETWORK = "wardveil_clamav_signature_egress"
 MAX_AGE_HOURS = 72
@@ -103,7 +103,7 @@ def audit_snapshot(state, engine, database, updater, now):
     if not updater:
         errors.append("SIGNATURE_UPDATER_NOT_RUNNING")
     loaded = None
-    match = re.fullmatch(r"ClamAV 1\.5\.4/([0-9]{1,9})/[^\n]+", engine.strip())
+    match = re.fullmatch(r"ClamAV 1\.5\.5/([0-9]{1,9})/[^\n]+", engine.strip())
     if match:
         loaded = int(match.group(1))
     else:
