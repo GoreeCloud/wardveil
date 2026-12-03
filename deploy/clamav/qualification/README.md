@@ -245,3 +245,63 @@ The prior Alpine-only zero-mismatch result does not cover these crates.
 Other embedded C/C++ components and full transitive build coverage
 remain open. No runtime or production pin changes. Independent recovery
 and actual MIPS approvals remain outstanding.
+
+## Delegated technical qualification: Rust remediation candidate
+
+The signed source review found no lexical calls to Url::origin outside
+the URL/Rustix implementation crates among the 7,447 inspected Rust
+files. ClamAV CVD unpacking uses tar::Archive's default disabled xattr
+restoration; tar nevertheless enables xattr in its default features.
+The xattr crate's allocation helpers invoke affected rustix xattr read
+functions. These observations narrow applicability, but are not a
+complete compiled call-graph proof.
+
+On VPS Mesh, the exact patched local image c8674051 was inspected by
+creating a network-none container without starting it, copying only
+the public libclamav and libfreshclam libraries, and removing the
+container. ELF static symbol tables include xattr read/list helpers,
+rustix xattr functions and tar xattr code. Library SHA-256 values:
+libclamav 09a292bd8b949737a72673871653d4cf977dcfb23365ab9d2420303dae599b13;
+libfreshclam 2a54989f352f553b3f59b5d518a706e87c494cabe05c0a2d74c416352c4e72c7.
+This is positive compiled dependency evidence, not proof of a vulnerable
+runtime call or proof of non-applicability. No exploit or private file
+was used. The upstream latest release remains 1.5.5; inspected upstream
+main still locks both affected versions.
+
+A private, verified-source candidate was prepared on the IdeaPad with
+Cargo 1.85.0, an isolated CARGO_HOME, vendor source replacement and
+CARGO_NET_OFFLINE=true. Five exact registry archives were verified
+against registry-published SHA-256, safely extracted into the candidate
+vendor tree, and checksum manifests generated. No crate build scripts or
+release source were executed. The attached JSON records archive digests.
+Starting with the original signed lock SHA-256
+720a91133006d91143b18b563574c708c64f5a7031ee7019a357ad7edf034a16,
+the successful resolution order was:
+    cargo update --offline -p url@2.5.7 --precise 2.5.9
+    cargo update --offline -p libc@0.2.177 --precise 0.2.182
+    cargo update --offline -p rustix@1.1.2 --precise 1.1.6
+    cargo metadata --offline --locked --format-version 1 --filter-platform x86_64-unknown-linux-musl
+
+The first attempt to update rustix alone silently retained its old
+version. Updating its libc prerequisite first resolved the problem.
+Exact lock changes are five package upgrades: rustix 1.1.6, url 2.5.9,
+libc 0.2.182, linux-raw-sys 0.12.0 and form_urlencoded 1.2.3; dependency
+edges for unchanged tempfile/xattr adjusted. Older rustix 0.38.44 and
+linux-raw-sys 0.4.15 remain. No unrelated package version changes.
+Candidate lock SHA-256:
+20faca6a20b8e8effe24f5dc49bc3a3111ef4c57ddfe469f891e1c8b8fb69c3c.
+The attached patch SHA-256:
+5f5fa45182be753c91bf222422855c5ecd4ee5369ce28d04c4107697aa8bdd88.
+Zero-context diff avoids whitespace-only context lines. Verify the exact original lock digest first; independent clean-lock git apply --unidiff-zero --check, application and resulting hash passed.
+
+Requeried all 288 registry package/version entries via OSV; snapshot
+SHA-256 d4ccc3ef8f4d4e5b6607cdd5eed7c737dc84a6fd73387e7ae59694236ae72bb7.
+Neither targeted security advisory matched the resolved candidate.
+Four pre-existing maintenance notices remain. This qualifies dependency
+resolution, not a patched executable or comprehensive vulnerability
+clearance. A compiler build and isolated integration qualification
+remain required. Existing toolchain Rust 1.85.0 is below the 1.87
+requirement reported for zune-jpeg; do not bypass MSRV or install an
+unreviewed toolchain. Do not apply the patch to live deployments. No
+Compose/audit pin or production changes. Independent recovery, actual
+platform authorization, and remaining embedded C/C++ assessment open.
