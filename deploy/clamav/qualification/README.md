@@ -95,3 +95,45 @@ remains open; do not claim actual production readiness. No additional
 signature download was attempted after the two successful refreshes.
 Full dependency/provenance, independent recovery, actual worker
 admission and real MIPS authority gates remain open.
+
+## Combined current-signature daemon qualification — December 2, 2026 (US Eastern)
+
+The earlier combined runtime gap is closed. A single bounded repeat on
+December 3, 01:12 UTC used the exact existing patched local image
+c8674051bc2f2ee92587d513968cb6e84e85bec191edd0149b1ddf12c83c9621
+and the previously corrected, reviewed private-socket fixture
+(SHA-256 3dda890dc43dd2fd2bfc6603a103ba0557b187f74019fd551e4020b04da0ac20).
+FreshClam exited zero, updating generation 28196 to 28199 in a new
+disposable signature-only volume, with a dedicated temporary bridge.
+The bridge was removed before scanning. All three resulting database
+signatures were verified offline; daily age approximately 19 hours
+passed the nonfuture/72-hour requirement.
+
+Database file SHA-256 digests:
+- main.cvd (63): 0b2182d229f46981ec8f535382222f7c9dfdd656b250ad47988b910a8d302365
+- daily.cld (28199): 683728662057c1106e83af36c980f111dc24aba6c9527f5c724b7d32cd8f227e
+- bytecode.cvd (339): 6d4aa01f219e988060fc419f495d07f27e0cdf1a2cccc065971da922c76f7ffb
+
+The same signature volume was then mounted read-only in the isolated
+network-none, nonroot daemon container with the previously reviewed
+CPU, memory, PID, scan and socket restrictions. Private Unix socket
+appeared after 19 seconds, mode 0600, owner UID 100; loaded daily
+generation 28199 matched independently verified disk generation.
+Streaming inspection of the explicit synthetic clean and harmless
+antivirus-test files returned expected clean and detection verdicts.
+Harness exited zero. No host data or real malware samples were used.
+
+Evidence SHA-256: signature transcript
+94087ffa4812f42f60474a9fa1b17552388e81510ca77fce7a3b2b973dd90a51;
+scan transcript
+ad431adf6fbcd24df6531545f36b1932b16e09b58a4e372ba4bbe375d7d972d0.
+Both transcripts are retained privately by the VPS operator.
+
+All disposable containers, volumes and bridge removed; independent
+inventory readback confirmed no scanner TCP port listeners. Kopia
+health passed, host memory pressure zero at observation, existing
+scheduled Wardveil pulse remains review_required. This closes the
+combined isolated engine test only. It does not establish persistent
+updater health, comprehensive image provenance, owner-authorized worker
+admission, independent recovery, operational MIPS approval or production
+deployment. No Compose/audit pins, production service or settings changed.
