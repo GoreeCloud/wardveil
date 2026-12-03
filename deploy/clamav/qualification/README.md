@@ -137,3 +137,59 @@ combined isolated engine test only. It does not establish persistent
 updater health, comprehensive image provenance, owner-authorized worker
 admission, independent recovery, operational MIPS approval or production
 deployment. No Compose/audit pins, production service or settings changed.
+
+## Registry provenance and local image integrity — December 2, 2026 Eastern
+
+The official registry's 1.5.5 series has no newer numbered Alpine
+security rebuild at observation. Exact amd64 manifest and configuration
+digests remain as previously recorded. Local Docker inspection verified
+all eight official rootfs diff IDs form the exact prefix of the nine
+patched layers; runtime Config objects match. The sole extra diff ID
+is sha256:b01b2f7579432de73cac4e481b416010f1ae48e255bd517ba38f9284f3ee2e9e.
+An offline Docker save archive was independently read without extraction
+or loading: actual image configuration bytes and all nine uncompressed
+layer SHA-256 digests matched. Archive SHA-256
+f867a94237ddb56afabbb1896e0feca169846e4456985459b8544ab0de68ddda.
+The archive is retained privately, not published or promoted.
+
+Registry index links to an amd64-subject attestation manifest
+sha256:be66f1a9c82b4f6346704d53d081dc7eddb5bb372d1f2bed58f2f4c727cdd03b.
+Both predicate blobs independently match their advertised SHA-256 and
+explicitly bind the official manifest digest:
+- SPDX: sha256:c3edb834fa75e49e227cbd8c8360c9a0be675d0eb55cd2a3a1943749d6d21fcb
+- SLSA v0.2: sha256:adf7f77da5c5e9b7e75078b5ae8fbc20d5db609aebdad655d7499d835058a4e8
+
+These are registry content-addressed statements, not independently
+verified signer identity or signed build attestation. Provenance
+identifies a Cisco Talos Jenkins builder and the official base image
+material sha256:548d1393f9623108e24867107d0efe13ff29b9bff6a2a52efe7d9541f8d10a2b;
+materials completeness is false. SPDX lists 39 Alpine packages and an
+SBOM document package (40 entries), 745 file entries. All 39 actual
+base package names and versions matched exactly. ClamAV and its
+source-built dependency graph are not inventoried as packages in that
+SBOM. A local verified five-package version delta supplements, not
+replaces, upstream metadata. Complete transitive CVE coverage and
+source/builder signing trust remain unresolved.
+
+Independent offline comparison of the two exact images confirmed
+byte-identical clamd, clamscan, freshclam, sigtool, clamdscan,
+libclamav, libfreshclam, libclammspack, libclamunrar, libclamunrar_iface,
+and three init/health scripts (13 files). Transcript SHA-256
+043aca7239ce90e61c2de8240d4b8b94adf306fd28025b6bd321dd853c288e16.
+The derivative layer contains 53 archive entries, including package
+database, library, configuration and standard account-file changes.
+A byte comparison of account files was not identical. Sanitized account
+and group fields show only addition of klogd UID 101/GID 102, home
+/dev/null, shell /sbin/nologin, and its group. The actual installed
+BusyBox 1.37.0-r32 post-install and post-upgrade scripts explicitly
+create that system account and group. Existing clamav UID 100/GID 101
+and securetty are unchanged. No shadow contents or host accounts
+accessed. This is expected package-script evidence, not a claim that
+every filesystem effect is audited or an independently approved account.
+
+No production container started. Temporary offline inventory probes
+removed. Existing Kopia health passed and Wardveil remains review_required.
+Persistent deployment is blocked by independent recovery, image
+admission/complete dependency coverage and actual platform authorization.
+Do not weaken admission or reuse stale upstream pins. No Compose or
+runtime-audit pin change.
