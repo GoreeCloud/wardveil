@@ -193,3 +193,55 @@ Persistent deployment is blocked by independent recovery, image
 admission/complete dependency coverage and actual platform authorization.
 Do not weaken admission or reuse stale upstream pins. No Compose or
 runtime-audit pin change.
+
+## Signed source dependency review — December 2, 2026 Eastern
+
+On the authorized IdeaPad, downloaded the official ClamAV 1.5.5 source
+release archive and detached signature. Verified their GitHub release
+asset SHA-256 values:
+- archive: 90284644e5568732c15fc4f4312fd0f09ac14c14e5b29fba3909d4da4e281b1e
+- signature: 78d28ab2a2ea5b1b8fd51dd0eecaa9a6334e88fbc8bc24e43132a0a8884791e2
+
+GnuPG in a disposable private keyring returned GOODSIG and VALIDSIG
+against the vendor key linked from https://docs.clamav.net/manual/Installing.html.
+Primary/signing fingerprint 5BADCA2665EF59DCF8A23D8B707F0DB480836771.
+GnuPG trust was undefined; independent out-of-band key ownership and
+binary-to-source build binding were not established. This authenticates
+the source archive relative to the vendor-published key, not the OCI
+image signature. No release code executed or installed.
+
+Read the root Cargo.lock directly from the signed tar archive without
+extracting its tree; SHA-256
+720a91133006d91143b18b563574c708c64f5a7031ee7019a357ad7edf034a16.
+288 registry package/version entries (plus local clamav_rust) queried
+against OSV crates.io in six bounded batches. Public dependency names
+and versions only; no private host data sent. Exact query/result
+SHA-256 acd9a3895def8dc59c674efaeefd37a2dfe7f6da6b1b5a4f08598d6da7b62b2d;
+advisory detail SHA-256
+20c20f9748468da0bb9933ae656aefa7573eb78911efced4335d0a4d5ca51b97.
+
+Six matched entries: four maintenance notices, two security advisories:
+- chrono 0.4.42: RUSTSEC-2026-0543 (unmaintained).
+- core2 0.4.0: RUSTSEC-2026-0105 (unmaintained/yanked).
+- humantime 2.3.0: RUSTSEC-2026-0542 (unmaintained).
+- paste 1.0.15: RUSTSEC-2024-0436 (unmaintained).
+- rustix 1.1.2: RUSTSEC-2026-0486, fixed 1.1.6, xattr zero-length
+  buffer initialization issue; shortest root lock path through tempfile
+  3.23.0, also referenced by xattr 1.6.1.
+- url 2.5.7: RUSTSEC-2026-0592, published November 20 after ClamAV
+  1.5.5 release, fixed 2.5.9, nested blob origin stack overflow;
+  root lock path through clam-sigutil 1.2.4.
+
+Both affected crate manifests present in the signed vendored source.
+Source inspection found tempfile uses in cdiff processing and clam-sigutil
+imports in codesign. Lockfile paths include optional, target-specific
+and build dependencies; this is not a build-feature or vulnerable
+call-site reachability proof, nor a confirmed vulnerability in the
+exact staged binary. No exploit fixtures used. Do not equate maintenance
+notices with CVEs. Seek upstream supported remediation or documented
+applicability assessment before admission; do not silently edit the
+vendor lockfile or replace the tested image with an unqualified build.
+The prior Alpine-only zero-mismatch result does not cover these crates.
+Other embedded C/C++ components and full transitive build coverage
+remain open. No runtime or production pin changes. Independent recovery
+and actual MIPS approvals remain outstanding.
