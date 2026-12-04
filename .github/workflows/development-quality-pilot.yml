@@ -1,0 +1,11 @@
+name: Shared development quality pilot
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/development-quality-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    uses: GoreeCloud/.github/.github/workflows/development-quality.yml@4a967459f91827ba7f63ddd664d6e2ce20d39140
