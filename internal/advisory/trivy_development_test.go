@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -78,8 +79,8 @@ func TestSummarizeTrivyNPMOptionalLocalReport(t *testing.T) {
 	if err != nil || !st.Mode().IsRegular() || st.Size() > maxTrivyReport {
 		t.Fatal("invalid fixture size")
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
+	raw, err := io.ReadAll(io.LimitReader(f, maxTrivyReport+1))
+	if err != nil || int64(len(raw)) != st.Size() || len(raw) > maxTrivyReport {
 		t.Fatal("fixture read failed")
 	}
 	out, err := SummarizeTrivyNPM(raw, reportSource)
