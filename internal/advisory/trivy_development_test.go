@@ -89,3 +89,54 @@ func TestSummarizeTrivyNPMOptionalLocalReport(t *testing.T) {
 	}
 	t.Logf("normalized %d reported occurrences into %d CVE/severity groups", out.Occurrences, len(out.Findings))
 }
+
+func TestVerifyTrivyNPMReportDigest(t *testing.T) {
+	raw := []byte(fixtureReport)
+	digest := fmt.Sprintf("%x", sha256.Sum256(raw))
+	got, err := VerifyTrivyNPMReport(raw, digest, reportSource)
+	if err != nil || got.ReportSHA256 != digest || got.SourceSHA256 != reportSource {
+		t.Fatal("matching report digest rejected")
+	}
+	for _, expected := range []string{"", strings.Repeat("0", 64), strings.ToUpper(digest)} {
+		if out, err := VerifyTrivyNPMReport(raw, expected, reportSource); err == nil || out.Status != "" {
+			t.Fatal("invalid report digest admitted")
+		}
+	}
+	changed := append(append([]byte{}, raw...), ' ')
+	if _, err := VerifyTrivyNPMReport(changed, digest, reportSource); err == nil {
+		t.Fatal("changed report bytes admitted")
+	}
+}
+
+func TestSummarizeTrivyNPMResourceBounds(t *testing.T) {
+	row := `{"VulnerabilityID":"CVE-2021-23337","Severity":"HIGH"}`
+	result := `{"Class":"lang-pkgs","Type":"npm","Vulnerabilities":[]}`
+	wrap := func(results string) []byte {
+		return []byte(`{"SchemaVersion":2,"ArtifactType":"filesystem","Results":[` + results + `]}`)
+	}
+	repeat := func(item string, n int) string {
+		return strings.Repeat(item+",", n-1) + item
+	}
+	rows := func(n int) string {
+		return `{"Class":"lang-pkgs","Type":"npm","Vulnerabilities":[` + repeat(row, n) + `]}`
+	}
+	for _, c := range []struct {
+		name  string
+		raw   []byte
+		valid bool
+	}{
+		{"max results", wrap(repeat(result, maxTrivyResults)), true},
+		{"excess results", wrap(repeat(result, maxTrivyResults+1)), false},
+		{"max rows", wrap(rows(maxTrivyFindings)), true},
+		{"excess aggregate rows", wrap(rows(maxTrivyFindings) + "," + rows(1)), false},
+		{"mixed result", wrap(result + "," + strings.Replace(result, "npm", "pip", 1)), false},
+		{"invalid UTF8", []byte(strings.Replace(fixtureReport, "private text", string([]byte{0xff}), 1)), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, err := SummarizeTrivyNPM(c.raw, reportSource)
+			if (err == nil) != c.valid || (!c.valid && out.Status != "") {
+				t.Fatal("unexpected boundary result")
+			}
+		})
+	}
+}
