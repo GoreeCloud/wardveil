@@ -1,0 +1,110 @@
+package advisory
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"sort"
+
+	"github.com/GoreeCloud/wardveil/internal/core"
+)
+
+const (
+	maxTrivyReport   = 4 * 1024 * 1024
+	maxTrivyResults  = 64
+	maxTrivyFindings = 4096
+)
+
+var trivyCVE = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,12}$`)
+var trivyDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// DevelopmentVulnerabilitySummary is untrusted advisory evidence, not an
+// authenticated Event or a scan authorization. Occurrences count reported rows.
+type DevelopmentVulnerabilitySummary struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Provider      string               `json:"provider"`
+	Scope         string               `json:"scope"`
+	ReportSHA256  string               `json:"report_sha256"`
+	SourceSHA256  string               `json:"claimed_source_sha256"`
+	Status        string               `json:"status"`
+	ResultCount   int                  `json:"result_count"`
+	Occurrences   int                  `json:"occurrences"`
+	Findings      []DevelopmentFinding `json:"findings"`
+}
+type DevelopmentFinding struct {
+	ID          string `json:"id"`
+	Severity    string `json:"severity"`
+	Occurrences int    `json:"occurrences"`
+}
+
+// SummarizeTrivyNPM handles the narrow Trivy 0.77 schema-2 filesystem/npm
+// report shape. The caller must separately establish provenance, freshness,
+// execution status and scope. No raw paths, package names or text are retained.
+func SummarizeTrivyNPM(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilitySummary, error) {
+	var empty DevelopmentVulnerabilitySummary
+	reject := errors.New("unsupported or invalid development vulnerability report")
+	if len(raw) == 0 || len(raw) > maxTrivyReport || !trivyDigest.MatchString(sourceSHA256) || core.HasAmbiguousFlatJSONKeys(raw) {
+		return empty, reject
+	}
+	var report struct {
+		SchemaVersion int               `json:"SchemaVersion"`
+		ArtifactType  string            `json:"ArtifactType"`
+		Results       []json.RawMessage `json:"Results"`
+	}
+	if err := json.Unmarshal(raw, &report); err != nil || report.SchemaVersion != 2 || report.ArtifactType != "filesystem" || len(report.Results) == 0 || len(report.Results) > maxTrivyResults {
+		return empty, reject
+	}
+	type key struct{ id, severity string }
+	counts := make(map[key]int)
+	total := 0
+	for _, item := range report.Results {
+		if core.HasAmbiguousFlatJSONKeys(item) {
+			return empty, reject
+		}
+		var result struct {
+			Class           string            `json:"Class"`
+			Type            string            `json:"Type"`
+			Vulnerabilities []json.RawMessage `json:"Vulnerabilities"`
+		}
+		if err := json.Unmarshal(item, &result); err != nil || result.Class != "lang-pkgs" || result.Type != "npm" || result.Vulnerabilities == nil || len(result.Vulnerabilities) > maxTrivyFindings-total {
+			return empty, reject
+		}
+		for _, row := range result.Vulnerabilities {
+			if core.HasAmbiguousFlatJSONKeys(row) {
+				return empty, reject
+			}
+			var finding struct {
+				ID       string `json:"VulnerabilityID"`
+				Severity string `json:"Severity"`
+			}
+			if err := json.Unmarshal(row, &finding); err != nil || !trivyCVE.MatchString(finding.ID) {
+				return empty, reject
+			}
+			switch finding.Severity {
+			case "UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL":
+			default:
+				return empty, reject
+			}
+			counts[key{finding.ID, finding.Severity}]++
+			total++
+		}
+	}
+	digest := sha256.Sum256(raw)
+	out := DevelopmentVulnerabilitySummary{SchemaVersion: 1, Provider: "trivy", Scope: "filesystem-npm-reported-cve", ReportSHA256: hex.EncodeToString(digest[:]), SourceSHA256: sourceSHA256, Status: "reported_findings", ResultCount: len(report.Results), Occurrences: total, Findings: make([]DevelopmentFinding, 0, len(counts))}
+	if total == 0 {
+		out.Status = "no_reported_findings_not_clean_verdict"
+	}
+	for k, n := range counts {
+		out.Findings = append(out.Findings, DevelopmentFinding{ID: k.id, Severity: k.severity, Occurrences: n})
+	}
+	sort.Slice(out.Findings, func(i, j int) bool {
+		a, b := out.Findings[i], out.Findings[j]
+		if a.ID != b.ID {
+			return a.ID < b.ID
+		}
+		return a.Severity < b.Severity
+	})
+	return out, nil
+}
