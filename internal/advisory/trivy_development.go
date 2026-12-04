@@ -7,6 +7,7 @@ import (
 	"errors"
 	"regexp"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/GoreeCloud/wardveil/internal/core"
 )
@@ -45,7 +46,7 @@ type DevelopmentFinding struct {
 func SummarizeTrivyNPM(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilitySummary, error) {
 	var empty DevelopmentVulnerabilitySummary
 	reject := errors.New("unsupported or invalid development vulnerability report")
-	if len(raw) == 0 || len(raw) > maxTrivyReport || !trivyDigest.MatchString(sourceSHA256) || core.HasAmbiguousFlatJSONKeys(raw) {
+	if len(raw) == 0 || len(raw) > maxTrivyReport || !utf8.Valid(raw) || !trivyDigest.MatchString(sourceSHA256) || core.HasAmbiguousFlatJSONKeys(raw) {
 		return empty, reject
 	}
 	var report struct {
@@ -107,4 +108,18 @@ func SummarizeTrivyNPM(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilit
 		return a.Severity < b.Severity
 	})
 	return out, nil
+}
+
+// VerifyTrivyNPMReport checks the report bytes against a separately supplied
+// digest before normalization. The caller still must authenticate that digest
+// and the claimed source, scanner execution and freshness independently.
+func VerifyTrivyNPMReport(raw []byte, expectedReportSHA256, sourceSHA256 string) (DevelopmentVulnerabilitySummary, error) {
+	if len(raw) == 0 || len(raw) > maxTrivyReport || !trivyDigest.MatchString(expectedReportSHA256) {
+		return DevelopmentVulnerabilitySummary{}, errors.New("invalid report digest or size")
+	}
+	digest := sha256.Sum256(raw)
+	if hex.EncodeToString(digest[:]) != expectedReportSHA256 {
+		return DevelopmentVulnerabilitySummary{}, errors.New("report digest mismatch")
+	}
+	return SummarizeTrivyNPM(raw, sourceSHA256)
 }
