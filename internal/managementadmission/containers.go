@@ -12,6 +12,9 @@ import (
 
 const Action = "containers.native-session.read"
 const Schema = "wardveil.containers-observation.v1"
+const CatalogAction = "cli-library.status.read"
+const CatalogSchema = "wardveil.cli-library-status.v1"
+const CatalogResource = "cli-library-status"
 const maxEvidenceAge = 5 * time.Second
 
 var ErrDenied = errors.New("management security admission unavailable")
@@ -44,8 +47,8 @@ type Source interface {
 
 type Gate struct{ Source Source }
 
-func validBinding(b Binding, now time.Time) bool {
-	if b.Action != Action || !b.Expires.After(now) {
+func validBinding(b Binding, now time.Time, action, resource string) bool {
+	if b.Action != action || (resource != "" && b.Resource != resource) || !b.Expires.After(now) {
 		return false
 	}
 	for _, v := range []string{b.Tenant, b.Actor, b.Session, b.Host, b.Resource, b.Request} {
@@ -56,8 +59,8 @@ func validBinding(b Binding, now time.Time) bool {
 	return true
 }
 
-func validAssessment(a Assessment, b Binding, now time.Time) bool {
-	return validBinding(b, now) && a.Schema == Schema && a.Binding == b && a.Revision > 0 &&
+func validAssessment(a Assessment, b Binding, now time.Time, action, resource, schema string) bool {
+	return validBinding(b, now, action, resource) && a.Schema == schema && a.Binding == b && a.Revision > 0 &&
 		!a.ObservedAt.IsZero() && !a.ObservedAt.After(now) && now.Sub(a.ObservedAt) <= maxEvidenceAge &&
 		a.ValidUntil.After(now) && !a.ValidUntil.After(a.ObservedAt.Add(maxEvidenceAge)) &&
 		!a.ValidUntil.After(b.Expires) && a.Decision == "allow" && a.Peer == "verified" &&
@@ -68,13 +71,23 @@ func validAssessment(a Assessment, b Binding, now time.Time) bool {
 // independently reviewed gateway. A cooperative deadline is not a hard
 // sandbox; the provider and decision-to-disclosure fencing remain open.
 func (g Gate) Check(ctx context.Context, b Binding) error {
-	if ctx == nil || ctx.Err() != nil || g.Source == nil || !validBinding(b, time.Now()) {
+	return g.check(ctx, b, Action, "", Schema)
+}
+
+// CheckCatalog accepts only the fixed fictional CLI-library status operation.
+// The source must be independently trusted; an assessment is not authentication.
+func (g Gate) CheckCatalog(ctx context.Context, b Binding) error {
+	return g.check(ctx, b, CatalogAction, CatalogResource, CatalogSchema)
+}
+
+func (g Gate) check(ctx context.Context, b Binding, action, resource, schema string) error {
+	if ctx == nil || ctx.Err() != nil || g.Source == nil || !validBinding(b, time.Now(), action, resource) {
 		return ErrDenied
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	a, err := g.Source.Assess(ctx, b)
-	if err != nil || ctx.Err() != nil || !validAssessment(a, b, time.Now()) {
+	if err != nil || ctx.Err() != nil || !validAssessment(a, b, time.Now(), action, resource, schema) {
 		return ErrDenied
 	}
 	return nil

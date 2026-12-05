@@ -1,0 +1,5 @@
+# CLI Library status admission (development only)
+
+Stacked on the reviewed Containers observation gate. `Gate.CheckCatalog` fixes action `cli-library.status.read`, resource `cli-library-status`, and assessment schema `wardveil.cli-library-status.v1`. Reuses exact tenant/actor/session/host/resource/request binding, expiry, five-second evidence age, independent peer/private-transport/threat/abuse fields, cooperative one-second deadline, and fresh source lookup. Cross-operation evidence, unknown/missing source and revoked or stale decisions deny; no health/scan substitute. Tests use fictional evidence only. The injected Source is not an implemented authoritative provider; no actual credential verifier, network access, live catalog, grant, scan or deployment. Recheck before disclosure; a subsequent revocation race and actual trusted origin remain open. Existing Containers contract unchanged. Review dependency PR #51 first.
+
+Offline focused test: `GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go test ./internal/managementadmission`.
