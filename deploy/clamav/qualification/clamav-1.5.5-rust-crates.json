@@ -1,0 +1,32 @@
+[
+  {
+    "files": 332,
+    "name": "rustix",
+    "sha256": "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa",
+    "version": "1.1.6"
+  },
+  {
+    "files": 19,
+    "name": "url",
+    "sha256": "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a",
+    "version": "2.5.9"
+  },
+  {
+    "files": 354,
+    "name": "libc",
+    "sha256": "6800badb6cb2082ffd7b6a67e6125bb39f18782f793520caee8cb8846be06112",
+    "version": "0.2.182"
+  },
+  {
+    "files": 409,
+    "name": "linux-raw-sys",
+    "sha256": "b83b49c75b50cb715b09d337b045481493a8ada2bb3e872f2bae71db45b27696",
+    "version": "0.12.0"
+  },
+  {
+    "files": 7,
+    "name": "form_urlencoded",
+    "sha256": "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e",
+    "version": "1.2.3"
+  }
+]
