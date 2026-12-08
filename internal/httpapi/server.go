@@ -134,6 +134,10 @@ func (s *Server) Handler() http.Handler {
 		}
 		event, created, err := s.store.Add(input)
 		if err != nil {
+			if errors.Is(err, store.ErrClosed) {
+				problem(w, http.StatusServiceUnavailable, "event journal closed")
+				return
+			}
 			if errors.Is(err, store.ErrUncertain) {
 				problem(w, http.StatusServiceUnavailable, "event journal requires operator recovery")
 				return
