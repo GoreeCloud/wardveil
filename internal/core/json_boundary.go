@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // canonicalJSONField is the Unicode simple-fold key used by encoding/json
@@ -28,6 +29,9 @@ func canonicalJSONField(key string) string {
 // It checks semantic Unicode-folded aliases, including escaped spellings.
 // Callers must separately validate the decoded schema and values.
 func HasAmbiguousFlatJSONKeys(raw []byte) bool {
+	if !utf8.Valid(raw) {
+		return true
+	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	start, err := decoder.Token()
 	if err != nil || start != json.Delim('{') {
@@ -48,8 +52,13 @@ func HasAmbiguousFlatJSONKeys(raw []byte) bool {
 			return true
 		}
 		seen[normalized] = struct{}{}
-		var value json.RawMessage
-		if err := decoder.Decode(&value); err != nil {
+		// Both supported event schemas contain only string-valued fields.
+		// A token check rejects null and nested values before typed decoding.
+		value, err := decoder.Token()
+		if err != nil {
+			return true
+		}
+		if _, ok := value.(string); !ok {
 			return true
 		}
 	}
