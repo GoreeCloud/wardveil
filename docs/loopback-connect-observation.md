@@ -2,11 +2,11 @@
 
 | Document control | Value |
 | --- | --- |
-| Internal document revision | rev.1 |
-| Last edited | 2026-12-09T10:09:19-06:00 |
+| Internal document revision | rev.2 |
+| Last edited | 2026-12-09T10:11:16-06:00 |
 | Status | Linux development experiment only |
 
-This is a deliberately separate TCP syscall evidence boundary from the HTTPS origin evaluator. An existing local strace executable launches only a fixed disposable Python child under a private temporary directory, following its descendants and tracing connect syscalls only. The parent binds two ephemeral IPv4 loopback ports; one listens, one deliberately refuses. The fixed child sends no application payload. The bounded parser requires exact expected records, observes both successful and refused attempts, and rejects unknown formats, extra or foreign destinations. No arbitrary command, PID, hostname, network capture interface or trace file argument; no attachment to existing processes, real credentials, payload logging or persistent collection. Raw private trace is removed on exit; output is aggregate only.
+This is a deliberately separate TCP syscall evidence boundary from the HTTPS origin evaluator. An existing local strace executable launches only a fixed disposable Python child under a private temporary directory, following its descendants and tracing connect syscalls only. The parent binds two ephemeral IPv4 loopback ports; one listens, one deliberately refuses. The fixed child sends no application payload. The bounded parser requires exact expected destination/outcome records and complete newline-terminated lines, observes both successful and refused attempts, and rejects unknown formats, extra or foreign destinations. No arbitrary command, PID, hostname, network capture interface or trace file argument; no attachment to existing processes, real credentials, payload logging or persistent collection. Raw private trace is removed on exit; output is aggregate only.
 
 Run parser tests with `python3 -B -m unittest discover -s tools/isolation -v`. On an authorized Linux test host with existing /usr/bin/strace and /usr/bin/python3, run `python3 -I -B tools/isolation/loopback_trace.py`; the real experiment must pass separately (CI parser tests do not execute ptrace). No elevated privilege, host tracing, or installation required. If ptrace is prohibited, stop rather than bypass host policy.
 

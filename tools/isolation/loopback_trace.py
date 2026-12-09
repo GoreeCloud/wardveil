@@ -32,22 +32,25 @@ def evaluate(raw, expected):
     bad = {"matched": False, "reason": "incomplete_or_unexpected_trace"}
     if (not isinstance(raw, bytes) or not raw or len(raw) > MAX_BYTES or
             not isinstance(expected, tuple) or not 1 <= len(expected) <= MAX_ATTEMPTS or
-            any(type(p) is not int or not 1024 <= p <= 65535 for p in expected)):
+            any(not isinstance(item, tuple) or len(item) != 2 or
+                type(item[0]) is not int or not 1024 <= item[0] <= 65535 or
+                item[1] not in ("connected", "refused") for item in expected) or
+            not raw.endswith(b"\n")):
         return bad
     try:
-        lines = raw.decode("ascii").splitlines()
+        lines = raw.decode("ascii")[:-1].split("\n")
     except UnicodeError:
         return bad
     if len(lines) != len(expected):
         return bad
     success = failed = 0
-    for line, port in zip(lines, expected):
+    for line, (port, outcome) in zip(lines, expected):
         match = LINE.fullmatch(line)
         if not match or int(match[1]) != port:
             return bad
-        if match[2] == "0":
+        if match[2] == "0" and outcome == "connected":
             success += 1
-        elif match[2] == "-1 ECONNREFUSED (Connection refused)":
+        elif match[2] == "-1 ECONNREFUSED (Connection refused)" and outcome == "refused":
             failed += 1
         else:
             return bad
@@ -86,12 +89,12 @@ def collect():
                 raise RuntimeError("fixture trace unavailable")
             with trace.open("rb") as stream:
                 raw = stream.read(MAX_BYTES + 1)
-            observed = evaluate(raw, ports)
+            observed = evaluate(raw, ((ports[0], "connected"), (ports[1], "refused")))
             if observed != {"matched": True, "attempts": 2, "connected": 1, "refused": 1}:
                 raise RuntimeError("fixture trace mismatch")
             # A policy allowing only the first port must reject the second
             # attempted destination even though its connection was refused.
-            if evaluate(raw, (ports[0],))["matched"]:
+            if evaluate(raw, ((ports[0], "connected"),))["matched"]:
                 raise RuntimeError("negative evidence admitted")
             return {"matched": True, "attempts": 2, "connected": 1, "refused": 1,
                     "unexpected_attempt_rejected": True, "productionReady": False}
