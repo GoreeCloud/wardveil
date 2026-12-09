@@ -1,7 +1,7 @@
 # Wardveil
 
-**Internal document revision:** rev.2  
-**Last edited:** 2026-12-09T10:09:19-06:00
+**Internal document revision:** rev.3  
+**Last edited:** 2026-12-09T10:17:30-06:00
 
 **See threats. Strengthen defenses.**
 
@@ -78,3 +78,6 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 
 [Scoped loopback connection observation](docs/loopback-connect-observation.md) — a Linux development experiment tracing only its own fixed synthetic child, not host traffic or HTTPS identity.
+
+
+[Mesh TLS observation experiment](docs/mesh-tls-observation.md) — source-pinned Mesh transport executed in a separately traced child against parent-owned synthetic TLS peers. No host-wide capture or production authority.
