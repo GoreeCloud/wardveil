@@ -24,3 +24,43 @@ jobs:
         run: go test -race ./...
       - name: Scoped connection trace parser tests
         run: python3 -B -m unittest discover -s tools/isolation -v
+  protected-policy-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: GoreeCloud/mesh
+          ref: 7f74d90fe313580aa6a31516cf99bdd8b8566499
+          path: fixture-mesh
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: GoreeCloud/identity
+          ref: 417817daddb85ae83957a38957aee5479ab4749f
+          path: fixture-identity
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: GoreeCloud/goreeshield
+          ref: f46fb130c2e770432fbfaf35013e6ee160e56d9b
+          path: fixture-privacy
+          persist-credentials: false
+      - name: Verify pinned sources and observe protected synthetic operation
+        run: |
+          set -euo pipefail
+          test "$(git -C fixture-mesh rev-parse HEAD)" = 7f74d90fe313580aa6a31516cf99bdd8b8566499
+          test "$(git -C fixture-identity rev-parse HEAD)" = 417817daddb85ae83957a38957aee5479ab4749f
+          test "$(git -C fixture-privacy rev-parse HEAD)" = f46fb130c2e770432fbfaf35013e6ee160e56d9b
+          test -x /usr/bin/strace
+          python3 -I -B tools/isolation/mesh_tls_observation.py fixture-mesh --identity-checkout fixture-identity --privacy-checkout fixture-privacy

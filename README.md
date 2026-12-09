@@ -1,7 +1,7 @@
 # Wardveil
 
-**Internal document revision:** rev.3  
-**Last edited:** 2026-12-09T10:17:30-06:00
+**Internal document revision:** rev.4  
+**Last edited:** 2026-12-09T10:23:48-06:00
 
 **See threats. Strengthen defenses.**
 
@@ -81,3 +81,6 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 
 
 [Mesh TLS observation experiment](docs/mesh-tls-observation.md) — source-pinned Mesh transport executed in a separately traced child against parent-owned synthetic TLS peers. No host-wide capture or production authority.
+
+
+[Protected synthetic TLS policy experiment](docs/protected-policy-observation.md) composes pinned Identity and GoreeShield source policy checks before the Mesh loopback probe, with separate Wardveil attempt observation. No production authority.
