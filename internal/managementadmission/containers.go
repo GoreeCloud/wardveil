@@ -15,6 +15,9 @@ const Schema = "wardveil.containers-observation.v1"
 const CatalogAction = "cli-library.status.read"
 const CatalogSchema = "wardveil.cli-library-status.v1"
 const CatalogResource = "cli-library-status"
+const DocumentorAction = "documentor.metadata.status"
+const DocumentorResource = "documentor-metadata-status"
+const DocumentorSchema = "wardveil.documentor-metadata-status.v1"
 const maxEvidenceAge = 5 * time.Second
 
 var ErrDenied = errors.New("management security admission unavailable")
@@ -91,4 +94,10 @@ func (g Gate) check(ctx context.Context, b Binding, action, resource, schema str
 		return ErrDenied
 	}
 	return nil
+}
+
+// CheckDocumentor accepts only the fixed synthetic metadata status operation.
+// A qualified authoritative evidence source remains required for real use.
+func (g Gate) CheckDocumentor(ctx context.Context, b Binding) error {
+	return g.check(ctx, b, DocumentorAction, DocumentorResource, DocumentorSchema)
 }
