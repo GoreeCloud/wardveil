@@ -188,7 +188,10 @@ def observe(checkout, policy_sources=None):
             certificate(directory, name, host)
         child = CHILD
         if policy_sources is not None:
-            build_policies(policy_sources, directory, env)
+            try:
+                build_policies(policy_sources, directory, env)
+            except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+                raise RuntimeError("policy_build_failed") from None
             child = POLICY_CHILD
         (directory / "child.mjs").write_text(child, encoding="utf-8")
         trace = directory / "connect.trace"
@@ -234,7 +237,7 @@ def observe(checkout, policy_sources=None):
             start("wrong", "fixture-a-ref")
             a, b, wrong = (servers[k].server_port for k in ("a", "b", "wrong"))
             with subprocess.Popen(
-                ["/usr/bin/strace", "-f", "-qq", "-e", "trace=connect", "-s", "0",
+                ["/usr/bin/strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-s", "0",
                  "-o", str(trace), node, "child.mjs", str(a), str(b), str(wrong)],
                 cwd=directory, env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
@@ -246,14 +249,14 @@ def observe(checkout, policy_sources=None):
                     proc.wait()
                     raise RuntimeError("fixture timed out") from None
             if status != 0:
-                raise RuntimeError("fixture child failed")
+                raise RuntimeError("fixture_child_failed")
             with trace.open("rb") as stream:
                 raw = stream.read(MAX_BYTES + 1)
             if not evaluate_attempts(raw, (a, b, wrong, a, a)):
-                raise RuntimeError("trace mismatch")
+                raise RuntimeError("trace_mismatch")
             with lock:
                 if counts != Counter({"a": 3, "b": 1}):
-                    raise RuntimeError("recipient mismatch")
+                    raise RuntimeError("recipient_mismatch")
         result = {"matched": True, "tcp_attempts": 5, "accepted_http_requests": 4,
                   "wrong_certificate_http_requests": 0, "productionReady": False}
         if policy_sources is not None:
@@ -272,7 +275,10 @@ if __name__ == "__main__":
     policy_sources = (args.identity_checkout, args.privacy_checkout) if args.identity_checkout else None
     try:
         print(json.dumps(observe(args.mesh_checkout, policy_sources)))
-    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
-        print(json.dumps({"matched": False, "reason": "fixture_unavailable_or_mismatch",
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
+        reason = str(error) if isinstance(error, RuntimeError) and str(error) in {
+            "policy_build_failed", "fixture_child_failed", "trace_mismatch", "recipient_mismatch"
+        } else "fixture_unavailable_or_mismatch"
+        print(json.dumps({"matched": False, "reason": reason,
                           "productionReady": False}))
         raise SystemExit(1) from None
