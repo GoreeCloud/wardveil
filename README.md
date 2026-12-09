@@ -1,7 +1,7 @@
 # Wardveil
 
-**Internal document revision:** rev.1 (first controlled baseline)  
-**Last edited:** 2026-12-09T09:26:47-06:00
+**Internal document revision:** rev.2  
+**Last edited:** 2026-12-09T10:09:19-06:00
 
 **See threats. Strengthen defenses.**
 
@@ -75,3 +75,6 @@ The GoreeCloud-controlled source and documentation in this repository are provid
 ### Independent deployment observation checks
 
 [Development-only observation evaluator](docs/independent-instance-observations.md) — compares explicit per-instance HTTPS origin policy with bounded supplied observations; does not collect traffic, prove completeness, authorize access or enforce network policy. No production deployment.
+
+
+[Scoped loopback connection observation](docs/loopback-connect-observation.md) — a Linux development experiment tracing only its own fixed synthetic child, not host traffic or HTTPS identity.
