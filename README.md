@@ -1,5 +1,8 @@
 # Wardveil
 
+**Internal document revision:** rev.1 (first controlled baseline)  
+**Last edited:** 2026-12-09T09:26:47-06:00
+
 **See threats. Strengthen defenses.**
 
 **GoreeCloud's proposed unified security command center.**
