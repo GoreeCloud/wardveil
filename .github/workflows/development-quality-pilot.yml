@@ -8,4 +8,6 @@ permissions:
   contents: read
 jobs:
   quality:
-    uses: GoreeCloud/.github/.github/workflows/development-quality.yml@4a967459f91827ba7f63ddd664d6e2ce20d39140
+    uses: GoreeCloud/.github/.github/workflows/development-quality.yml@18bf940bd40b084df4160a2b6bf3e4b6a08fdea9
+    with:
+      go_source_vulnerability_assessment: true
