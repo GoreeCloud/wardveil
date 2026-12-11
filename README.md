@@ -1,5 +1,7 @@
 # Wardveil
 
+**See threats. Strengthen defenses.**
+
 **GoreeCloud's proposed unified security command center.**
 
 > **Status:** Product vision and initial technical design. The repository contains product plans and a development-only local event ingestion prototype. It does not provide deployed threat detection, malware protection, WAF enforcement, or automated incident response.
