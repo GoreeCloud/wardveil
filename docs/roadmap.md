@@ -20,7 +20,7 @@ Build an end-to-end security workflow before attempting every technology integra
 | **3 — Posture and defense** | Trivy vulnerability jobs; Shield observe-only policies, WAF/CrowdSec integration test adapters | Reproducible finding results, staged rule evaluations, no unapproved traffic blocking |
 | **4 — Safe response** | Policy engine, Class A automation and narrowly scoped reversible Class B workflows | Authorization, idempotency, audit, expiry, rollback, false-positive and failure-mode tests |
 | **5 — Assurance and expansion** | Wardveil Trust, organization scoping, retention/evidence, native clients or services for declared OS targets | Tenant-isolation validation, provenance-backed reports, OS-specific build/install/runtime evidence |
-| **6 — External platform readiness** | Tenant administration, supported APIs/SDKs, operational hardening, licensing and billing decisions if approved | Isolation, disaster recovery, documented SLAs/limitations, privacy and security acceptance |
+| **6 — External platform readiness** | Tenant administration, supported APIs/SDKs, operational hardening, licensing review and independent self-hosted configuration (no paid tiers) | Isolation, disaster recovery, documented SLAs/limitations, privacy and security acceptance |
 
 Phase numbers indicate dependency order, **not** deadlines, maturity, or deployment state.
 
@@ -69,3 +69,26 @@ For work remaining beyond a session, register concrete obligations in the **curr
 - No unrestricted automatic credential rotation, mass session termination, blanket network blocklists, or raw-file uploads to public reputation services.
 - No claims of compliance certification or supported native OS targets without verified evidence.
 - No reimplementation of Vault secret storage or Identity authentication.
+
+
+## December 12, 2026 — platform evolution plan
+
+Wardveil remains a single modular, self-hosted cybersecurity platform with seven modules. Preserve and consolidate existing Go development work before expanding scope. The following describes future engineering direction, not implemented protection or release approval.
+
+- **Security:** evidence-linked asset inventory, prioritized findings, incident investigations and an accessible GC UI command center.
+- **Scan:** bounded isolated malware, vulnerability, dependency, archive and software supply-chain checks; clearly distinguish incomplete, unavailable and adverse findings. The data-owning product retains quarantine and release authority.
+- **Shield:** observe-only policy preview before approved, reversible enforcement.
+- **Sentinel:** scoped monitoring, integrity and configuration drift detection and compromise indicators.
+- **Intel:** provenance-aware advisory and threat enrichment, with freshness and uncertainty.
+- **Response:** auditable owner-authorized containment, remediation, rollback and recovery verification.
+- **Trust:** exact-revision/artifact assessment receipts, release evidence and independently verified security gates.
+
+### Planned signature, advanced, intelligent and AI capabilities
+
+ThreatGraph relates assets, dependencies, vulnerabilities and incidents with explainable evidence. TrustProof binds assessment receipts to a revision, scope, engine and freshness. Coverage Map exposes unknown, overdue and partial coverage without hiding critical findings. Living Baseline detects authorized baseline drift; Exposure Radar assesses explicitly enrolled exposure; Compromise Watch distinguishes compromise indicators from theoretical vulnerabilities. Protection Gate evaluates action-specific security evidence, Defense Preview simulates policies, SafeHold coordinates owner-controlled quarantine, Threat Replay reconstructs authorized evidence timelines, Recovery Check retests remediation, and Security Memory retains minimized recurring findings subject to retention. Intelligent correlation deduplicates and prioritizes alerts based on exposure, impact and exploitation evidence. Optional AI may assist investigations and explain remediation, never independently authorize destructive actions or replace deterministic essential protection. These names are provisional capabilities, not separate applications.
+
+### Architecture and qualification
+
+Retain Go and a modular core with process-isolated adapters, bounded queues, versioned scoped API and CLI, optional stateless MCP, and protected evidence storage. Evaluate PostgreSQL central storage and SQLite for suitable local state, subject to migration, concurrency and recovery tests. Self-hosted web first alongside backend; evaluate Linux agent, native desktop (Linux, Windows, macOS) and platform-appropriate mobile clients without promising unsupported OS-level scanning. Use accessible GC UI workflows, first-run setup, searchable settings and support with sanitized opt-in diagnostics. Preserve separate privacy, identity, orchestration and app-state synchronization authorities; no new competing sync backend. All independent operators explicitly configure their own endpoints and credentials; no owner-infrastructure fallback, and missing configuration fails closed.
+
+Consolidate existing draft work; qualify the held-object ClamAV and vulnerability evidence workflow first; then implement the command center, scoped detection and threat intelligence, policy simulation, authorized response and consumer adoption. For enrolled assets, evaluate safe intake, material change, pre-release, recurring risk-based checks and incident-triggered revalidation. Security gates require fresh evidence, exact revision/artifact, independent authorization, negative tests, recovery and retest. No claim of zero vulnerabilities or universal detection. No third-party intrusive testing, default automatic blocking, private sample uploads, mandatory external AI, advertising or paywalled features. Review each upstream engine's license, source, maintenance, advisory and feed terms before import. Passing CI and development fixtures alone do not qualify production protection.
