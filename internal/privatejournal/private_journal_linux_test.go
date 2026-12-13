@@ -1,6 +1,6 @@
 //go:build linux
 
-package scan
+package privatejournal
 
 import (
 	"bytes"
@@ -17,7 +17,7 @@ func TestPinnedPrivateJournalRejectsDirectoryReplacement(t *testing.T) {
 	if err := os.Mkdir(original, 0700); err != nil {
 		t.Fatal(err)
 	}
-	dir, err := openPrivateJournalDirectory(original)
+	dir, err := OpenDirectory(original)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,10 +33,10 @@ func TestPinnedPrivateJournalRejectsDirectoryReplacement(t *testing.T) {
 	if err := os.Symlink(elsewhere, original); err != nil {
 		t.Fatal(err)
 	}
-	if err := createPrivateJournalRecord(dir, original, "lease.admitted", []byte("test-only\n")); err == nil {
+	if err := CreateRecord(dir, original, "lease.admitted", []byte("test-only\n")); err == nil {
 		t.Fatal("renamed original dir accepted as current safe destination")
 	}
-	if _, err := readPrivateJournalRecord(dir, original, "lease.admitted", 1536); err == nil {
+	if _, err := ReadRecord(dir, original, "lease.admitted", 1536); err == nil {
 		t.Fatal("read accepted from replaced directory")
 	}
 	for _, path := range []string{filepath.Join(elsewhere, "lease.admitted"), filepath.Join(renamed, "lease.admitted")} {
@@ -52,7 +52,7 @@ func TestPinnedPrivateJournalRejectsSymlinkRecordsAndTraversal(t *testing.T) {
 	if err := os.Mkdir(private, 0700); err != nil {
 		t.Fatal(err)
 	}
-	dir, err := openPrivateJournalDirectory(private)
+	dir, err := OpenDirectory(private)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,17 +64,17 @@ func TestPinnedPrivateJournalRejectsSymlinkRecordsAndTraversal(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(private, "shadow.advice")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readPrivateJournalRecord(dir, private, "shadow.advice", 1536); err == nil {
+	if _, err := ReadRecord(dir, private, "shadow.advice", 1536); err == nil {
 		t.Fatal("symlink target followed by private receipt reader")
 	}
-	if err := createPrivateJournalRecord(dir, private, "shadow.advice", []byte("must not write\n")); !errors.Is(err, os.ErrExist) {
+	if err := CreateRecord(dir, private, "shadow.advice", []byte("must not write\n")); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("existing symlink record not rejected: %v", err)
 	}
 	for _, name := range []string{"../private-outside-record", "/etc/passwd", "", ".", "..", "dir/file", "dir\\file"} {
-		if err := createPrivateJournalRecord(dir, private, name, []byte("bad\n")); err == nil {
+		if err := CreateRecord(dir, private, name, []byte("bad\n")); err == nil {
 			t.Fatalf("unsafe basename accepted: %q", name)
 		}
-		if _, err := readPrivateJournalRecord(dir, private, name, 1536); err == nil {
+		if _, err := ReadRecord(dir, private, name, 1536); err == nil {
 			t.Fatalf("unsafe read basename accepted: %q", name)
 		}
 	}
@@ -90,29 +90,29 @@ func TestPinnedPrivateJournalCommitAndReadback(t *testing.T) {
 	if err := os.Mkdir(private, 0700); err != nil {
 		t.Fatal(err)
 	}
-	dir, err := openPrivateJournalDirectory(private)
+	dir, err := OpenDirectory(private)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer dir.Close()
 	data := []byte("synthetic receipt\n")
-	if err := createPrivateJournalRecord(dir, private, "one.advice", data); err != nil {
+	if err := CreateRecord(dir, private, "one.advice", data); err != nil {
 		t.Fatal(err)
 	}
-	got, err := readPrivateJournalRecord(dir, private, "one.advice", 1536)
+	got, err := ReadRecord(dir, private, "one.advice", 1536)
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("pinned journal read mismatch: %q err=%v", got, err)
 	}
-	if err := createPrivateJournalRecord(dir, private, "one.advice", data); !errors.Is(err, syscall.EEXIST) {
+	if err := CreateRecord(dir, private, "one.advice", data); !errors.Is(err, syscall.EEXIST) {
 		t.Fatalf("duplicate pinned record allowed: %v", err)
 	}
 	if err := os.Chmod(private, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := createPrivateJournalRecord(dir, private, "two.advice", data); err == nil {
+	if err := CreateRecord(dir, private, "two.advice", data); err == nil {
 		t.Fatal("permission drift accepted on descriptor")
 	}
-	if _, err := readPrivateJournalRecord(dir, private, "one.advice", 1536); err == nil {
+	if _, err := ReadRecord(dir, private, "one.advice", 1536); err == nil {
 		t.Fatal("permission drift accepted by pinned record reader")
 	}
 }
@@ -123,19 +123,19 @@ func TestPinnedPrivateJournalRejectsHardlinkedRecord(t *testing.T) {
 	if err := os.Mkdir(private, 0700); err != nil {
 		t.Fatal(err)
 	}
-	dir, err := openPrivateJournalDirectory(private)
+	dir, err := OpenDirectory(private)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer dir.Close()
-	if err := createPrivateJournalRecord(dir, private, "record.advice", []byte("synthetic receipt\n")); err != nil {
+	if err := CreateRecord(dir, private, "record.advice", []byte("synthetic receipt\n")); err != nil {
 		t.Fatal(err)
 	}
 	outsideLink := filepath.Join(root, "external-link")
 	if err := os.Link(filepath.Join(private, "record.advice"), outsideLink); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readPrivateJournalRecord(dir, private, "record.advice", 1536); err == nil {
+	if _, err := ReadRecord(dir, private, "record.advice", 1536); err == nil {
 		t.Fatal("hard-linked journal record accepted")
 	}
 }

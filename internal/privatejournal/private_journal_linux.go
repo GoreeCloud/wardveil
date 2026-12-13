@@ -1,6 +1,6 @@
 //go:build linux
 
-package scan
+package privatejournal
 
 import (
 	"errors"
@@ -11,10 +11,10 @@ import (
 	"syscall"
 )
 
-// openPrivateJournalDirectory obtains a directory file descriptor without
+// OpenDirectory obtains a directory file descriptor without
 // following the final component. Journal operations must use this descriptor,
 // not re-resolve a pathname after the privacy check.
-func openPrivateJournalDirectory(path string) (*os.File, error) {
+func OpenDirectory(path string) (*os.File, error) {
 	if !filepath.IsAbs(path) || strings.IndexByte(path, 0) >= 0 {
 		return nil, errors.New("private journal directory must be a trusted absolute path")
 	}
@@ -23,17 +23,17 @@ func openPrivateJournalDirectory(path string) (*os.File, error) {
 		return nil, err
 	}
 	dir := os.NewFile(uintptr(fd), path)
-	if err := verifyPrivateJournalDirectory(dir, path); err != nil {
+	if err := VerifyDirectory(dir, path); err != nil {
 		_ = dir.Close()
 		return nil, err
 	}
 	return dir, nil
 }
 
-// verifyPrivateJournalDirectory catches permission/owner drift, symlink replacement
+// VerifyDirectory catches permission/owner drift, symlink replacement
 // and a different inode at the configured path. Parent components remain
 // trusted administrator configuration, not untrusted request-controlled input.
-func verifyPrivateJournalDirectory(dir *os.File, path string) error {
+func VerifyDirectory(dir *os.File, path string) error {
 	if dir == nil {
 		return errors.New("private journal directory handle missing")
 	}
@@ -72,14 +72,14 @@ func safeJournalFilename(name string) bool {
 		!strings.ContainsAny(name, "/\\") && strings.IndexByte(name, 0) < 0
 }
 
-// createPrivateJournalRecord anchors O_EXCL to the already-verified directory
+// CreateRecord anchors O_EXCL to the already-verified directory
 // descriptor. Existing files and uncertain fsyncs fail closed. No cleanup or
 // automatic retry is attempted for a failed or interrupted record.
-func createPrivateJournalRecord(dir *os.File, configuredPath, name string, content []byte) error {
+func CreateRecord(dir *os.File, configuredPath, name string, content []byte) error {
 	if !safeJournalFilename(name) || len(content) == 0 {
 		return errors.New("invalid private journal record")
 	}
-	if err := verifyPrivateJournalDirectory(dir, configuredPath); err != nil {
+	if err := VerifyDirectory(dir, configuredPath); err != nil {
 		return err
 	}
 	fd, err := syscall.Openat(int(dir.Fd()), name,
@@ -102,21 +102,31 @@ func createPrivateJournalRecord(dir *os.File, configuredPath, name string, conte
 	if err := dir.Sync(); err != nil {
 		return errors.New("private journal directory sync uncertain")
 	}
-	if err := verifyPrivateJournalDirectory(dir, configuredPath); err != nil {
+	if err := VerifyDirectory(dir, configuredPath); err != nil {
 		return errors.New("private journal directory changed during commit")
 	}
 	return nil
 }
 
-// readPrivateJournalRecord uses openat(O_NOFOLLOW) and fstat on the opened
+// ReadRecord uses openat(O_NOFOLLOW) and fstat on the opened
 // file. This prevents a symlink swap between Lstat and path-based ReadFile.
 // A hostile writer with access to the trusted directory still requires
 // broader filesystem isolation and cryptographic tamper-evidence.
-func readPrivateJournalRecord(dir *os.File, configuredPath, name string, maxBytes int64) ([]byte, error) {
+func ReadRecord(dir *os.File, configuredPath, name string, maxBytes int64) ([]byte, error) {
+	return readRecord(dir, configuredPath, name, maxBytes, false)
+}
+
+// ReadDurableRecord also synchronizes the checked record descriptor. The
+// caller must synchronize the directory before treating recovery as durable.
+func ReadDurableRecord(dir *os.File, configuredPath, name string, maxBytes int64) ([]byte, error) {
+	return readRecord(dir, configuredPath, name, maxBytes, true)
+}
+
+func readRecord(dir *os.File, configuredPath, name string, maxBytes int64, synchronize bool) ([]byte, error) {
 	if !safeJournalFilename(name) || maxBytes < 1 {
 		return nil, errors.New("invalid private journal read")
 	}
-	if err := verifyPrivateJournalDirectory(dir, configuredPath); err != nil {
+	if err := VerifyDirectory(dir, configuredPath); err != nil {
 		return nil, err
 	}
 	fd, err := syscall.Openat(int(dir.Fd()), name,
@@ -139,7 +149,12 @@ func readPrivateJournalRecord(dir *os.File, configuredPath, name string, maxByte
 		!privateOwnerRecord(after) {
 		return nil, errors.New("private journal record changed during read")
 	}
-	if err := verifyPrivateJournalDirectory(dir, configuredPath); err != nil {
+	if synchronize {
+		if err := record.Sync(); err != nil {
+			return nil, errors.New("private journal record recovery sync uncertain")
+		}
+	}
+	if err := VerifyDirectory(dir, configuredPath); err != nil {
 		return nil, err
 	}
 	return content, nil
