@@ -105,7 +105,7 @@ func (s *Server) Handler() http.Handler {
 			decodeError(w, err)
 			return
 		}
-		if core.HasAmbiguousFlatJSONKeys(raw) {
+		if core.HasInvalidEventWireShape(raw) {
 			problem(w, http.StatusBadRequest, "duplicate or invalid JSON event fields")
 			return
 		}

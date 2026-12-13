@@ -24,11 +24,20 @@ func canonicalJSONField(key string) string {
 	}, key)
 }
 
-// HasAmbiguousFlatJSONKeys rejects malformed/duplicate fields before typed
-// decoding an Event or EventInput. Both have intentionally flat JSON records.
-// It checks semantic Unicode-folded aliases, including escaped spellings.
-// Callers must separately validate the decoded schema and values.
+// HasAmbiguousFlatJSONKeys checks the top-level object for malformed JSON,
+// invalid UTF-8 and duplicate Unicode-folded keys. Values may have any
+// valid JSON shape; callers validate their own schema and any nested objects.
 func HasAmbiguousFlatJSONKeys(raw []byte) bool {
+	return invalidFlatJSONObject(raw, false)
+}
+
+// HasInvalidEventWireShape additionally requires string-valued fields,
+// as specified by Event and EventInput. Do not use it for other schemas.
+func HasInvalidEventWireShape(raw []byte) bool {
+	return invalidFlatJSONObject(raw, true)
+}
+
+func invalidFlatJSONObject(raw []byte, stringsOnly bool) bool {
 	if !utf8.Valid(raw) {
 		return true
 	}
@@ -52,14 +61,19 @@ func HasAmbiguousFlatJSONKeys(raw []byte) bool {
 			return true
 		}
 		seen[normalized] = struct{}{}
-		// Both supported event schemas contain only string-valued fields.
-		// A token check rejects null and nested values before typed decoding.
-		value, err := decoder.Token()
-		if err != nil {
-			return true
-		}
-		if _, ok := value.(string); !ok {
-			return true
+		if stringsOnly {
+			value, err := decoder.Token()
+			if err != nil {
+				return true
+			}
+			if _, ok := value.(string); !ok {
+				return true
+			}
+		} else {
+			var value json.RawMessage
+			if err := decoder.Decode(&value); err != nil {
+				return true
+			}
 		}
 	}
 	end, err := decoder.Token()
