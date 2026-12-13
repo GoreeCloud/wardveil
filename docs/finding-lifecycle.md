@@ -97,3 +97,49 @@ tampering, replay, mode isolation, canonical schema, truncation and
 private output. The retained actual synthetic Trivy capture independently
 passed detail-mode persistence and recovery for all six finding groups,
 with the previous Protection Gate hold preserved. No new live scan.
+
+## Independently signed component review — development verification
+
+VerifyFindingReview verifies an application review assertion using the
+standard library's Ed25519 implementation, not a new cryptographic
+algorithm. The input is at most 2048 bytes of exact canonical JSON
+(FindingReviewClaim, kind wardveil-finding-review, version 1) and a
+detached 64-byte signature over those exact bytes. A trusted independent
+provider must supply the current reviewer public key, the independently
+pinned scanner public key, active authorization, allowed asset/policy
+and validity window. Missing or reused scanner/reviewer keys, inactive
+or expired authorization, invalid signatures and noncanonical claims
+reject. The distinct signed kind is an application document discriminator.
+The schema is a development contract, not a production Identity protocol.
+
+The claim binds the asset, current revision/policy, component group,
+last evidence that reported that group, latest npm retest evidence,
+remediation record digest/time and a digest of the entire supplied
+coverage/detail history. FindingReviewHistoryDigest first validates the
+history through TrackNPMFindings and canonicalizes the record and
+component ordering. Modified, missing or ambiguous observations reject.
+The finding must be absent from the latest assessment; remaining
+unrelated groups are not cleared. Require original and latest policy
+consistency, strict remediation chronology, a current completed retest,
+review time at or after retest and expiry within the grant and retest
+expiry, at most 900 seconds from review. Current scope freshness is
+reevaluated at verification. No old review substitutes for a later scan.
+
+A successful result is verified_development_review_only_no_finding_closure.
+It is repeatable read-only verification, not a consumed action or approval
+token. The caller must independently establish actual remediation,
+enrollment, full history provenance, scanner and reviewer identity,
+key custody, permission and revocation. The active grant is a supplied
+trust boundary, not a live Identity service or a revocation database.
+No key is created or enrolled in production. No persistent signed
+review store, resolution transaction, automatic clearance, exception,
+risk acceptance or action authority is provided. Retain the exact
+signed claim and signature externally if required; the returned digest
+is a claim reference, not a unique reviewer-specific signature receipt.
+Existing history-aware gates and recovery checks remain unchanged.
+
+Synthetic ephemeral-key tests verify component selection, history
+binding, order independence, grant/expiry/key separation, tampering,
+chronology and continued historical hold even after a valid review.
+No actual remediation, reviewer enrollment or new scanner execution.
+Rollback by reviewed source revert; preserve all existing evidence.
