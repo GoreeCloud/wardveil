@@ -146,6 +146,10 @@ func TestCapturedDevelopmentEvidence(t *testing.T) {
 	}
 	asset := coverage.Asset{ID: strings.Repeat("1", 32), RevisionSHA256: sourcePin, PolicySHA256: strings.Repeat("b", 64), Required: []coverage.Requirement{{Scope: "npm-advisory", MaxAgeSeconds: 3600}, {Scope: "compromise", MaxAgeSeconds: 3600}}}
 	binding := DevelopmentCoverageBinding{AssetID: asset.ID, PolicySHA256: asset.PolicySHA256}
+	findingPreview, err := PreviewNPMFindings(raw, wire, sig, tr, d, o, policy, asset, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
 	e, err := bridge.AdmitAndPersistNPMCoverage(raw, wire, sig, tr, d, o, policy, asset, binding)
 	if err != nil {
 		t.Fatal(err)
@@ -173,5 +177,19 @@ func TestCapturedDevelopmentEvidence(t *testing.T) {
 		t.Fatal("captured evidence did not produce scoped hold")
 	}
 	t.Log("Protection Gate preview after journal recovery: hold for missing compromise assessment and reported advisory findings")
+
+	if findingPreview.Evidence != e {
+		t.Fatal("finding preview does not match admitted evidence")
+	}
+	findings, err := TrackNPMFindings(asset, history, []FindingAssessment{findingPreview}, now.Unix())
+	if err != nil || len(findings) != 6 {
+		t.Fatal("captured finding groups failed")
+	}
+	for _, f := range findings {
+		if f.State != "reported_in_latest" || f.Assessments != 1 {
+			t.Fatal("incorrect finding tracking")
+		}
+	}
+	t.Log("six captured component finding groups correlated to recovered evidence; no finding closure")
 
 }
