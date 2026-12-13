@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/GoreeCloud/wardveil/internal/privatejournal"
 )
 
 var (
@@ -71,7 +73,7 @@ func OpenFileAdmission(dir string) (*FileAdmission, error) {
 // Open and validate an actual private directory without following its final
 // path component. A subsequent journal operation also pins a descriptor.
 func checkPrivateAdmissionDirectory(path string) error {
-	dir, err := openPrivateJournalDirectory(path)
+	dir, err := privatejournal.OpenDirectory(path)
 	if err != nil {
 		return err
 	}
@@ -92,7 +94,7 @@ func (f *FileAdmission) Reserve(ctx context.Context, caller VerifiedCaller, held
 	if f == nil || f.dir == "" {
 		return errors.New("unconfigured admission journal")
 	}
-	directory, err := openPrivateJournalDirectory(f.dir)
+	directory, err := privatejournal.OpenDirectory(f.dir)
 	if err != nil {
 		return fmt.Errorf("admission directory became unsafe: %w", err)
 	}
@@ -109,7 +111,7 @@ func (f *FileAdmission) Reserve(ctx context.Context, caller VerifiedCaller, held
 	// A pinned verified directory descriptor eliminates path re-resolution
 	// between the permission check, O_EXCL create, and directory fsync.
 	// Write no user bytes, credentials, object names or unhashed lease IDs.
-	err = createPrivateJournalRecord(directory, f.dir, name, []byte("wardveil-scan-admitted-v1\n"))
+	err = privatejournal.CreateRecord(directory, f.dir, name, []byte("wardveil-scan-admitted-v1\n"))
 	if errors.Is(err, os.ErrExist) {
 		return ErrAdmissionReplay
 	}
