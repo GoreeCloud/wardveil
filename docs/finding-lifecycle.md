@@ -53,3 +53,47 @@ as review required. The opt-in retained actual Trivy report test derives
 six component groups, matches the admitted and recovered coverage record,
 and tracks all six without closure. No new live scan or production
 inventory. Rollback by reviewed source revert; retain existing journals.
+
+## Durable component detail — Linux development candidate
+
+AdmitAndPersistNPMFindings is a separate opt-in journal mode. It performs
+the same signed receipt, independent database/freshness and enrollment
+checks as PreviewNPMFindings, then creates one exclusive private record
+containing the coverage record, report digest, component groups and
+consumed claim identity. No raw package names, versions, lockfile paths,
+reports or signing keys are stored. The record uses version 2 canonical
+JSON and the existing claim-digest .consumed name. The same descriptor,
+directory lock, exclusive-create and file/directory synchronization
+boundary applies. ReadFindingHistory validates and synchronizes the
+complete ledger, returning no partial history on corruption or contention.
+
+The detailed mode is bounded to 128 records per pre-provisioned ledger,
+1 MiB per record, 4096 reported rows per assessment and 16384 total
+component groups. Admission validates existing records before writing;
+full capacity or invalid/mixed formats deny admission. The existing
+marker-only and version-1 aggregate-coverage modes remain unchanged
+on their own ledgers. Neither can read or append to a nonempty detailed
+ledger; the detail reader refuses their records. The first entry selects
+the mode; an empty directory does not attest historical completeness.
+No migration, pruning, reset or ledger replacement is authorized.
+Never switch directories to bypass existing replay history.
+
+The recovered detail records include their coverage evidence. The caller
+must select the complete authorized per-asset history and evaluate it
+with TrackNPMFindings and the existing history-aware Coverage Map and
+Protection Gate contracts. Canonical JSON checks are not authentication
+of stored content. The operator must protect directory identity and
+contents from unauthorized writers, deletion, substitution and rollback.
+No live storage, distributed coordination, power-loss fault injection,
+capacity-performance qualification, independent attestation or finding
+closure is introduced. Retests do not clear findings. Production
+placement must qualify shared storage or a necessary local exception.
+Non-Linux builds fail closed. Rollback is a reviewed source revert;
+preserve all existing consumed records and do not downgrade a detail
+ledger to an aggregate or marker-only mode.
+
+Tests verify complete reopen/recovery, exact detail matching, report
+tampering, replay, mode isolation, canonical schema, truncation and
+private output. The retained actual synthetic Trivy capture independently
+passed detail-mode persistence and recovery for all six finding groups,
+with the previous Protection Gate hold preserved. No new live scan.

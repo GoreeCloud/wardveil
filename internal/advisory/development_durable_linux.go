@@ -14,6 +14,14 @@ import (
 	"github.com/GoreeCloud/wardveil/internal/privatejournal"
 )
 
+type journalMode int
+
+const (
+	markerMode journalMode = iota
+	coverageMode
+	findingMode
+)
+
 const durableReceiptSuffix = ".consumed"
 const durableReceiptMarker = "wardveil-development-receipt-consumed-v1\n"
 
@@ -73,13 +81,13 @@ func (g *DurableDevelopmentReplayGuard) verifyOnce(raw []byte, r DevelopmentRece
 	}
 	digest := sha256.Sum256(message)
 	name := hex.EncodeToString(digest[:]) + durableReceiptSuffix
-	if err := g.reserve(name, []byte(durableReceiptMarker), false); err != nil {
+	if err := g.reserve(name, []byte(durableReceiptMarker), markerMode); err != nil {
 		return empty, reject
 	}
 	return out, nil
 }
 
-func (g *DurableDevelopmentReplayGuard) reserve(name string, content []byte, coverageMode bool) error {
+func (g *DurableDevelopmentReplayGuard) reserve(name string, content []byte, mode journalMode) error {
 	reject := errors.New("durable receipt ledger refused admission")
 	if g == nil || g.identity == nil || g.maxEntries < 1 || g.maxEntries > 4096 {
 		return reject
@@ -103,6 +111,9 @@ func (g *DurableDevelopmentReplayGuard) reserve(name string, content []byte, cov
 	if privatejournal.VerifyDirectory(dir, g.path) != nil {
 		return reject
 	}
+	if mode == findingMode && g.maxEntries > maxFindingHistory {
+		return reject
+	}
 	entries, err := dir.ReadDir(g.maxEntries + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return reject
@@ -110,17 +121,38 @@ func (g *DurableDevelopmentReplayGuard) reserve(name string, content []byte, cov
 	if len(entries) >= g.maxEntries {
 		return reject
 	}
+	totalGroups := 0
+	if mode == findingMode {
+		f, err := decodeFindingRecord(name, content)
+		if err != nil {
+			return reject
+		}
+		totalGroups = len(f.Findings)
+	}
 	for _, entry := range entries {
 		n := entry.Name()
 		if n == name || !strings.HasSuffix(n, durableReceiptSuffix) ||
 			!trivyDigest.MatchString(strings.TrimSuffix(n, durableReceiptSuffix)) || !entry.Type().IsRegular() {
 			return reject
 		}
-		data, err := privatejournal.ReadRecord(dir, g.path, n, maxCoverageRecordBytes)
+		limit := int64(maxCoverageRecordBytes)
+		if mode == findingMode {
+			limit = maxFindingRecordBytes
+		}
+		data, err := privatejournal.ReadRecord(dir, g.path, n, limit)
 		if err != nil {
 			return reject
 		}
-		if coverageMode {
+		if mode == findingMode {
+			f, err := decodeFindingRecord(n, data)
+			if err != nil {
+				return reject
+			}
+			totalGroups += len(f.Findings)
+			if totalGroups > maxFindingHistoryGroups {
+				return reject
+			}
+		} else if mode == coverageMode {
 			if _, err := decodeCoverageRecord(n, data); err != nil {
 				return reject
 			}

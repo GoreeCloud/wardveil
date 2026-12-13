@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -191,5 +192,32 @@ func TestCapturedDevelopmentEvidence(t *testing.T) {
 		}
 	}
 	t.Log("six captured component finding groups correlated to recovered evidence; no finding closure")
+
+	// Separate disposable detail-mode ledger, never a production migration.
+	detailDir := filepath.Join(t.TempDir(), "detail-ledger")
+	if err := os.Mkdir(detailDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := OpenDurableDevelopmentReplayGuard(detailDir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := detail.AdmitAndPersistNPMFindings(raw, wire, sig, tr, d, o, policy, asset, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := OpenDurableDevelopmentReplayGuard(detailDir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	details, err := again.ReadFindingHistory()
+	if err != nil || len(details) != 1 || !reflect.DeepEqual(details[0], f) {
+		t.Fatal("detailed recovery failed")
+	}
+	recoveredFindings, err := TrackNPMFindings(asset, []coverage.Evidence{details[0].Evidence}, details, now.Unix())
+	if err != nil || len(recoveredFindings) != 6 {
+		t.Fatal("detail correlation failed")
+	}
+	t.Log("all six finding groups recovered from single detail-mode journal entry")
 
 }

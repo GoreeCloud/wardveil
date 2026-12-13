@@ -47,7 +47,7 @@ func decodeCoverageRecord(name string, data []byte) (coverage.Evidence, error) {
 func (g *DurableDevelopmentReplayGuard) persistCoverage(e coverage.Evidence, durable bool) error {
 	name := e.EvidenceSHA256 + durableReceiptSuffix
 	if !durable {
-		return g.reserve(name, []byte(durableReceiptMarker), false)
+		return g.reserve(name, []byte(durableReceiptMarker), markerMode)
 	}
 	data, err := json.Marshal(persistedCoverage{Version: 1, Evidence: e})
 	if err != nil {
@@ -56,7 +56,7 @@ func (g *DurableDevelopmentReplayGuard) persistCoverage(e coverage.Evidence, dur
 	if _, err := decodeCoverageRecord(name, data); err != nil {
 		return err
 	}
-	return g.reserve(name, data, true)
+	return g.reserve(name, data, coverageMode)
 }
 
 // ReadCoverageHistory reopens a complete coverage-mode ledger without

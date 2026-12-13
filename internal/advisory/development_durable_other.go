@@ -28,3 +28,10 @@ func (*DurableDevelopmentReplayGuard) persistCoverage(coverage.Evidence, bool) e
 func (*DurableDevelopmentReplayGuard) ReadCoverageHistory() ([]coverage.Evidence, error) {
 	return nil, errors.New("durable development receipt admission requires Linux")
 }
+
+func (*DurableDevelopmentReplayGuard) AdmitAndPersistNPMFindings([]byte, []byte, []byte, DevelopmentTrust, VerifiedDevelopmentDatabase, DevelopmentFreshnessObservation, DevelopmentFreshnessPolicy, coverage.Asset, DevelopmentCoverageBinding) (FindingAssessment, error) {
+	return FindingAssessment{}, errors.New("durable development finding admission requires Linux")
+}
+func (*DurableDevelopmentReplayGuard) ReadFindingHistory() ([]FindingAssessment, error) {
+	return nil, errors.New("durable development finding admission requires Linux")
+}
