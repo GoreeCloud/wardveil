@@ -88,3 +88,27 @@ func TestPreviewInvalidOrSubstitutedPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestEvaluateHistoryCannotHidePriorFinding(t *testing.T) {
+	p, s := fixture()
+	old := s.Evidence[0]
+	old.ObservedAt -= 5
+	old.Findings = "reported"
+	old.EvidenceSHA256 = strings.Repeat("e", 64)
+	s.Evidence = append(s.Evidence, old)
+	// Use unique references; the earlier fixture uses the same digest
+	// for independent scopes, which history correctly refuses.
+	s.Evidence[1].EvidenceSHA256 = strings.Repeat("d", 64)
+	d, err := EvaluateHistory(p, s.Assets, s.Evidence, now)
+	if err == nil || d.Disposition != "would_hold" || len(d.Reasons) != 1 || d.Reasons[0].Code != "history_review_required" {
+		t.Fatal("historical finding bypassed preview")
+	}
+	d, err = EvaluateHistory(p, s.Assets, s.Evidence[:2], now)
+	if err != nil || d.Disposition != "no_configured_evidence_blockers" {
+		t.Fatal("complete no-findings history rejected")
+	}
+	d, err = EvaluateHistory(p, s.Assets, nil, now)
+	if err == nil || d.Disposition != "would_hold" {
+		t.Fatal("unavailable history accepted")
+	}
+}

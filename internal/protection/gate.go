@@ -111,3 +111,15 @@ func Evaluate(p Policy, snapshot coverage.Snapshot, now int64) (Decision, error)
 	}
 	return d, nil
 }
+
+// EvaluateHistory is the conservative preview for a complete, independently
+// trusted journal history. Projection failure is a hold, never a fallback
+// to the latest records or an empty inventory. Retest candidates do not
+// alter this decision.
+func EvaluateHistory(p Policy, assets []coverage.Asset, history []coverage.Evidence, now int64) (Decision, error) {
+	s, err := coverage.RecoverSnapshot(assets, history, now)
+	if err != nil {
+		return Decision{Action: "unknown", EvaluatedAt: now, Disposition: "would_hold", Authority: "preview_only_no_action_authority", Reasons: []Reason{{Code: "history_review_required"}}}, errors.New("protection history evaluation rejected")
+	}
+	return Evaluate(p, s, now)
+}
