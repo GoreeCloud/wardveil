@@ -50,14 +50,18 @@ func OpenDurableDevelopmentReplayGuard(path string, maxEntries int) (*DurableDev
 // digest-only marker. Return success only after file and directory fsync.
 // Uncertain writes, contention and invalid directory state deny admission.
 func (g *DurableDevelopmentReplayGuard) VerifyOnceJSON(raw, wire, signature []byte, trust DevelopmentTrust) (DevelopmentVulnerabilitySummary, error) {
+	r, err := DecodeDevelopmentReceipt(wire)
+	if err != nil {
+		return DevelopmentVulnerabilitySummary{}, err
+	}
+	return g.verifyOnce(raw, r, signature, trust)
+}
+
+func (g *DurableDevelopmentReplayGuard) verifyOnce(raw []byte, r DevelopmentReceipt, signature []byte, trust DevelopmentTrust) (DevelopmentVulnerabilitySummary, error) {
 	var empty DevelopmentVulnerabilitySummary
 	reject := errors.New("durable development receipt admission rejected")
 	if g == nil || g.identity == nil || g.maxEntries < 1 || g.maxEntries > 4096 {
 		return empty, reject
-	}
-	r, err := DecodeDevelopmentReceipt(wire)
-	if err != nil {
-		return empty, err
 	}
 	out, err := VerifySignedDevelopmentReport(raw, r, signature, trust)
 	if err != nil {

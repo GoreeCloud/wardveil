@@ -14,3 +14,7 @@ func OpenDurableDevelopmentReplayGuard(string, int) (*DurableDevelopmentReplayGu
 func (*DurableDevelopmentReplayGuard) VerifyOnceJSON([]byte, []byte, []byte, DevelopmentTrust) (DevelopmentVulnerabilitySummary, error) {
 	return DevelopmentVulnerabilitySummary{}, errors.New("durable development receipt admission requires Linux")
 }
+
+func (*DurableDevelopmentReplayGuard) verifyOnce([]byte, DevelopmentReceipt, []byte, DevelopmentTrust) (DevelopmentVulnerabilitySummary, error) {
+	return DevelopmentVulnerabilitySummary{}, errors.New("durable development receipt admission requires Linux")
+}
