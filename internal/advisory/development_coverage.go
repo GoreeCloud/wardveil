@@ -31,6 +31,31 @@ func ageDeadline(observed, age int64) int64 {
 // coverage. The caller owns authorized inventory, evidence retention and
 // publication; a lost result after consumption is not automatically retried.
 func (g *DurableDevelopmentReplayGuard) AdmitNPMCoverage(raw, wire, sig []byte, tr DevelopmentTrust, d VerifiedDevelopmentDatabase, o DevelopmentFreshnessObservation, p DevelopmentFreshnessPolicy, a coverage.Asset, b DevelopmentCoverageBinding) (coverage.Evidence, error) {
+	e, err := prepareNPMCoverage(raw, wire, sig, tr, d, o, p, a, b)
+	if err != nil {
+		return coverage.Evidence{}, err
+	}
+	if err := g.persistCoverage(e, false); err != nil {
+		return coverage.Evidence{}, err
+	}
+	return e, nil
+}
+
+// AdmitAndPersistNPMCoverage saves the scoped assessment and consumed
+// claim identity in the same exclusive record. Use a dedicated enrolled
+// coverage ledger; never mix marker-only and coverage admissions.
+func (g *DurableDevelopmentReplayGuard) AdmitAndPersistNPMCoverage(raw, wire, sig []byte, tr DevelopmentTrust, d VerifiedDevelopmentDatabase, o DevelopmentFreshnessObservation, p DevelopmentFreshnessPolicy, a coverage.Asset, b DevelopmentCoverageBinding) (coverage.Evidence, error) {
+	e, err := prepareNPMCoverage(raw, wire, sig, tr, d, o, p, a, b)
+	if err != nil {
+		return coverage.Evidence{}, err
+	}
+	if err := g.persistCoverage(e, true); err != nil {
+		return coverage.Evidence{}, err
+	}
+	return e, nil
+}
+
+func prepareNPMCoverage(raw, wire, sig []byte, tr DevelopmentTrust, d VerifiedDevelopmentDatabase, o DevelopmentFreshnessObservation, p DevelopmentFreshnessPolicy, a coverage.Asset, b DevelopmentCoverageBinding) (coverage.Evidence, error) {
 	var empty coverage.Evidence
 	reject := errors.New("development coverage admission rejected")
 	r, err := decodeFreshDevelopmentReceipt(wire, tr, o, p)
@@ -68,7 +93,7 @@ func (g *DurableDevelopmentReplayGuard) AdmitNPMCoverage(raw, wire, sig []byte, 
 	if !current {
 		return empty, reject
 	}
-	summary, err := g.VerifyDatabaseFreshOnceJSON(raw, wire, sig, tr, d, o, p)
+	summary, err := VerifySignedDevelopmentReport(raw, r, sig, tr)
 	if err != nil {
 		return empty, err
 	}

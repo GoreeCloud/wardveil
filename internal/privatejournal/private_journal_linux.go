@@ -113,6 +113,16 @@ func CreateRecord(dir *os.File, configuredPath, name string, content []byte) err
 // A hostile writer with access to the trusted directory still requires
 // broader filesystem isolation and cryptographic tamper-evidence.
 func ReadRecord(dir *os.File, configuredPath, name string, maxBytes int64) ([]byte, error) {
+	return readRecord(dir, configuredPath, name, maxBytes, false)
+}
+
+// ReadDurableRecord also synchronizes the checked record descriptor. The
+// caller must synchronize the directory before treating recovery as durable.
+func ReadDurableRecord(dir *os.File, configuredPath, name string, maxBytes int64) ([]byte, error) {
+	return readRecord(dir, configuredPath, name, maxBytes, true)
+}
+
+func readRecord(dir *os.File, configuredPath, name string, maxBytes int64, synchronize bool) ([]byte, error) {
 	if !safeJournalFilename(name) || maxBytes < 1 {
 		return nil, errors.New("invalid private journal read")
 	}
@@ -138,6 +148,11 @@ func ReadRecord(dir *os.File, configuredPath, name string, maxBytes int64) ([]by
 	if err != nil || !os.SameFile(info, after) || after.Size() != info.Size() ||
 		!privateOwnerRecord(after) {
 		return nil, errors.New("private journal record changed during read")
+	}
+	if synchronize {
+		if err := record.Sync(); err != nil {
+			return nil, errors.New("private journal record recovery sync uncertain")
+		}
 	}
 	if err := VerifyDirectory(dir, configuredPath); err != nil {
 		return nil, err

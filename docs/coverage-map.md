@@ -114,3 +114,67 @@ Trivy output from an isolated synthetic lockfile scan. Independent
 disposable ledgers are used only for separate test cases. No production
 inventory or credentials are used. Rollback is a reviewed revert of the
 bridge commit; retain consumed markers and original source branches.
+
+## Persistent npm assessment history — Linux development candidate
+
+AdmitAndPersistNPMCoverage is the opt-in durable inventory path. It
+validates the same signed/database-fresh receipt and independently
+authorized asset/policy mapping as AdmitNPMCoverage, then stores the
+bounded derived evidence and consumed canonical-claim identity in one
+exclusive private journal record. There is no separate publication step
+that must succeed before the evidence is recoverable. Existing
+AdmitNPMCoverage and receipt-only methods remain marker-only compatibility
+paths. A dedicated, operator-provisioned ledger is required: the first
+entry selects its mode; marker-only and coverage records cannot mix.
+Never switch to a new ledger to bypass replay history; no migration of
+existing marker-only history is provided.
+
+Records use the existing claim-digest .consumed filename and canonical
+version-1 JSON (at most 1024 bytes); no raw report, signing key or path is
+stored. Opaque asset IDs, revision/policy digests, timestamps and outcome
+remain private operational metadata. Each successful append synchronizes
+the file and directory using the shared journal implementation. The
+same bounded directory lock protects admission and recovery. Existing
+records are checked before new admissions; full capacity, corruption,
+mixed modes and contention fail closed. This increases per-admission
+local I/O linearly with history size; performance at maximum capacity
+is not yet qualified.
+
+ReadCoverageHistory returns the complete validated coverage-mode history
+from the pinned directory, synchronizing recovered file descriptors and
+directory before returning. Unknown, malformed, unsafe or incomplete
+entries reject the entire read; they are not treated as missing evidence.
+Recovery can read a complete record after the original return value
+was lost, but does not retry consumption. No crash or power-loss fault
+injection has qualified the filesystem contract. The ledger must be
+protected from deletion, replacement, rollback and unauthorized writers;
+canonical format and filename matching are not cryptographic
+authentication of recovered content. Use qualified local Linux storage
+for this development filesystem contract, not unqualified shared/network
+storage; production placement must separately qualify the shared-storage
+requirement or a justified local exception.
+
+RecoverSnapshot selects the latest observation per enrolled asset/scope
+from the complete history, rejects duplicate evidence references and
+ambiguous timestamps, and refuses out-of-policy history rather than
+silently discard it. If an earlier record reported findings but the
+latest does not, projection returns an error until a separately qualified
+finding-resolution mechanism exists. No historical finding is closed by
+a no-findings scan. Retain history for review. This is conservative:
+legitimate retests or policy scope removal may require manual review.
+Callers must propagate read/projection errors as a hold and may not
+replace unavailable history with an empty snapshot. The original
+supplied-record evaluator remains available but does not establish
+historical completeness. Enrollment remains externally supplied; no
+automatic asset discovery, operational persistence deployment, multi-host
+coordination, retention, key lifecycle or release authority is provided.
+Rollback by reviewed source revert; do not reset, delete or convert
+consumed records without a separate approved recovery/migration design.
+
+Tests cover signed admission, reopen/recovery, replay, canonical schema
+and filename matching, mode isolation, truncated entries, nonconsumption
+on invalid reports, deterministic history selection, ambiguous records
+and preservation of reported findings. The retained actual Trivy capture
+test now reopens the persisted coverage ledger, reconstructs the snapshot
+and verifies the Protection Gate hold with six occurrences and missing
+compromise coverage. No new scan or production ledger is used.

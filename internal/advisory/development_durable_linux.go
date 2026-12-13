@@ -73,14 +73,17 @@ func (g *DurableDevelopmentReplayGuard) verifyOnce(raw []byte, r DevelopmentRece
 	}
 	digest := sha256.Sum256(message)
 	name := hex.EncodeToString(digest[:]) + durableReceiptSuffix
-	if err := g.reserve(name); err != nil {
+	if err := g.reserve(name, []byte(durableReceiptMarker), false); err != nil {
 		return empty, reject
 	}
 	return out, nil
 }
 
-func (g *DurableDevelopmentReplayGuard) reserve(name string) error {
+func (g *DurableDevelopmentReplayGuard) reserve(name string, content []byte, coverageMode bool) error {
 	reject := errors.New("durable receipt ledger refused admission")
+	if g == nil || g.identity == nil || g.maxEntries < 1 || g.maxEntries > 4096 {
+		return reject
+	}
 	dir, err := privatejournal.OpenDirectory(g.path)
 	if err != nil {
 		return reject
@@ -113,8 +116,19 @@ func (g *DurableDevelopmentReplayGuard) reserve(name string) error {
 			!trivyDigest.MatchString(strings.TrimSuffix(n, durableReceiptSuffix)) || !entry.Type().IsRegular() {
 			return reject
 		}
+		data, err := privatejournal.ReadRecord(dir, g.path, n, maxCoverageRecordBytes)
+		if err != nil {
+			return reject
+		}
+		if coverageMode {
+			if _, err := decodeCoverageRecord(n, data); err != nil {
+				return reject
+			}
+		} else if string(data) != durableReceiptMarker {
+			return reject
+		}
 	}
-	if err := privatejournal.CreateRecord(dir, g.path, name, []byte(durableReceiptMarker)); err != nil {
+	if err := privatejournal.CreateRecord(dir, g.path, name, content); err != nil {
 		return reject
 	}
 	return nil

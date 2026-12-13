@@ -146,20 +146,32 @@ func TestCapturedDevelopmentEvidence(t *testing.T) {
 	}
 	asset := coverage.Asset{ID: strings.Repeat("1", 32), RevisionSHA256: sourcePin, PolicySHA256: strings.Repeat("b", 64), Required: []coverage.Requirement{{Scope: "npm-advisory", MaxAgeSeconds: 3600}, {Scope: "compromise", MaxAgeSeconds: 3600}}}
 	binding := DevelopmentCoverageBinding{AssetID: asset.ID, PolicySHA256: asset.PolicySHA256}
-	e, err := bridge.AdmitNPMCoverage(raw, wire, sig, tr, d, o, policy, asset, binding)
+	e, err := bridge.AdmitAndPersistNPMCoverage(raw, wire, sig, tr, d, o, policy, asset, binding)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := coverage.Evaluate(coverage.Snapshot{Version: 1, Assets: []coverage.Asset{asset}, Evidence: []coverage.Evidence{e}}, now.Unix())
+	recovered, err := OpenDurableDevelopmentReplayGuard(bridgeDir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := recovered.ReadCoverageHistory()
+	if err != nil || len(history) != 1 || history[0] != e {
+		t.Fatal("captured coverage recovery failed")
+	}
+	snapshot, err := coverage.RecoverSnapshot([]coverage.Asset{asset}, history, now.Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := coverage.Evaluate(snapshot, now.Unix())
 	if err != nil || result.Counts.Partial != 1 || result.Counts.WithReportedFindings != 1 || result.Assets[0].Checks[0].State != "missing" || result.Assets[0].Checks[1].State != "current" {
 		t.Fatal("captured coverage classified incorrectly")
 	}
 	t.Log("captured report: current npm-advisory coverage with reported findings, compromise missing")
 
-	decision, err := protection.Evaluate(protection.Policy{Action: "release", Asset: asset}, coverage.Snapshot{Version: 1, Assets: []coverage.Asset{asset}, Evidence: []coverage.Evidence{e}}, now.Unix())
+	decision, err := protection.Evaluate(protection.Policy{Action: "release", Asset: asset}, snapshot, now.Unix())
 	if err != nil || decision.Disposition != "would_hold" || len(decision.Reasons) != 2 || decision.Reasons[0].Code != "missing_evidence" || decision.Reasons[1].Code != "reported_findings_require_review" {
 		t.Fatal("captured evidence did not produce scoped hold")
 	}
-	t.Log("Protection Gate preview: hold for missing compromise assessment and reported advisory findings")
+	t.Log("Protection Gate preview after journal recovery: hold for missing compromise assessment and reported advisory findings")
 
 }
