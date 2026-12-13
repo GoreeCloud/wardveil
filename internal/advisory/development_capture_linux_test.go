@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"github.com/GoreeCloud/wardveil/internal/coverage"
+	"github.com/GoreeCloud/wardveil/internal/protection"
 	"io"
 	"os"
 	"path/filepath"
@@ -154,5 +155,11 @@ func TestCapturedDevelopmentEvidence(t *testing.T) {
 		t.Fatal("captured coverage classified incorrectly")
 	}
 	t.Log("captured report: current npm-advisory coverage with reported findings, compromise missing")
+
+	decision, err := protection.Evaluate(protection.Policy{Action: "release", Asset: asset}, coverage.Snapshot{Version: 1, Assets: []coverage.Asset{asset}, Evidence: []coverage.Evidence{e}}, now.Unix())
+	if err != nil || decision.Disposition != "would_hold" || len(decision.Reasons) != 2 || decision.Reasons[0].Code != "missing_evidence" || decision.Reasons[1].Code != "reported_findings_require_review" {
+		t.Fatal("captured evidence did not produce scoped hold")
+	}
+	t.Log("Protection Gate preview: hold for missing compromise assessment and reported advisory findings")
 
 }
