@@ -9,6 +9,7 @@ import (
 
 const developmentReceiptDomain = "Wardveil/TrivyNPM/development-receipt/v1\x00"
 const developmentReceiptScope = "filesystem-npm-reported-cve"
+const developmentAdvisoryScope = "filesystem-npm-reported-cve-nswg"
 
 // DevelopmentReceipt is a signed claim, not proof of scan execution.
 // All timestamps are UTC Unix seconds. Hashes use lowercase SHA-256.
@@ -35,7 +36,7 @@ type DevelopmentTrust struct {
 }
 
 func (r DevelopmentReceipt) signingBytes() ([]byte, error) {
-	if r.Version != 1 || r.Scope != developmentReceiptScope ||
+	if r.Version != 1 || (r.Scope != developmentReceiptScope && r.Scope != developmentAdvisoryScope) ||
 		!trivyDigest.MatchString(r.ReportSHA256) || !trivyDigest.MatchString(r.SourceSHA256) ||
 		!trivyDigest.MatchString(r.ScannerSHA256) || !trivyDigest.MatchString(r.DatabaseSHA256) ||
 		r.IssuedAt <= 0 || r.ExpiresAt <= r.IssuedAt || r.ExpiresAt-r.IssuedAt > 900 {
@@ -69,5 +70,5 @@ func VerifySignedDevelopmentReport(raw []byte, receipt DevelopmentReceipt, signa
 	if now < receipt.IssuedAt || now >= receipt.ExpiresAt || !ed25519.Verify(trust.PublicKey, message, signature) {
 		return empty, reject
 	}
-	return VerifyTrivyNPMReport(raw, receipt.ReportSHA256, receipt.SourceSHA256)
+	return verifyTrivyNPMReport(raw, receipt.ReportSHA256, receipt.SourceSHA256, receipt.Scope)
 }

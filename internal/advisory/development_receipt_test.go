@@ -77,3 +77,28 @@ func TestSignedDevelopmentReport(t *testing.T) {
 		})
 	}
 }
+
+func TestDevelopmentAdvisoryScopePreservesNonCVE(t *testing.T) {
+	raw, r, tr, key := replayFixture(t)
+	raw = []byte(strings.Replace(string(raw), `"Vulnerabilities":[]`, `"Vulnerabilities":[{"VulnerabilityID":"CVE-2021-23337","Severity":"HIGH"},{"VulnerabilityID":"NSWG-ECO-516","Severity":"HIGH"}]`, 1))
+	r.ReportSHA256 = fmt.Sprintf("%x", sha256.Sum256(raw))
+	if _, err := VerifySignedDevelopmentReport(raw, r, replaySign(t, r, key), tr); err == nil {
+		t.Fatal("legacy CVE scope admitted NSWG")
+	}
+	r.Scope = developmentAdvisoryScope
+	sig := replaySign(t, r, key)
+	out, err := VerifySignedDevelopmentReport(raw, r, sig, tr)
+	if err != nil || out.Scope != developmentAdvisoryScope || out.Occurrences != 2 || len(out.Findings) != 2 {
+		t.Fatal("mixed advisory report not retained")
+	}
+	r.Scope = developmentReceiptScope
+	if _, err := VerifySignedDevelopmentReport(raw, r, sig, tr); err == nil {
+		t.Fatal("scope signature substitution admitted")
+	}
+	for _, bad := range []string{"NSWG-ECO-", "NSWG-ECO-1234567890123", "NSWG-ECO-abc", "UNKNOWN-516"} {
+		changed := []byte(strings.Replace(string(raw), "NSWG-ECO-516", bad, 1))
+		if _, err := SummarizeTrivyNPMAdvisories(changed, r.SourceSHA256); err == nil {
+			t.Fatal("unsupported advisory identifier admitted")
+		}
+	}
+}

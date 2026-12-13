@@ -19,6 +19,7 @@ const (
 )
 
 var trivyCVE = regexp.MustCompile(`^CVE-[0-9]{4}-[0-9]{4,12}$`)
+var trivyNSWG = regexp.MustCompile(`^NSWG-ECO-[0-9]{1,12}$`)
 var trivyDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // DevelopmentVulnerabilitySummary is untrusted advisory evidence, not an
@@ -44,6 +45,16 @@ type DevelopmentFinding struct {
 // report shape. The caller must separately establish provenance, freshness,
 // execution status and scope. No raw paths, package names or text are retained.
 func SummarizeTrivyNPM(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilitySummary, error) {
+	return summarizeTrivyNPM(raw, sourceSHA256, developmentReceiptScope)
+}
+
+// SummarizeTrivyNPMAdvisories accepts CVE and observed NSWG-ECO IDs only;
+// unknown advisory namespaces remain fail-closed.
+func SummarizeTrivyNPMAdvisories(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilitySummary, error) {
+	return summarizeTrivyNPM(raw, sourceSHA256, developmentAdvisoryScope)
+}
+
+func summarizeTrivyNPM(raw []byte, sourceSHA256, scope string) (DevelopmentVulnerabilitySummary, error) {
 	var empty DevelopmentVulnerabilitySummary
 	reject := errors.New("unsupported or invalid development vulnerability report")
 	if len(raw) == 0 || len(raw) > maxTrivyReport || !utf8.Valid(raw) || !trivyDigest.MatchString(sourceSHA256) || core.HasAmbiguousFlatJSONKeys(raw) {
@@ -80,7 +91,7 @@ func SummarizeTrivyNPM(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilit
 				ID       string `json:"VulnerabilityID"`
 				Severity string `json:"Severity"`
 			}
-			if err := json.Unmarshal(row, &finding); err != nil || !trivyCVE.MatchString(finding.ID) {
+			if err := json.Unmarshal(row, &finding); err != nil || !(trivyCVE.MatchString(finding.ID) || (scope == developmentAdvisoryScope && trivyNSWG.MatchString(finding.ID))) {
 				return empty, reject
 			}
 			switch finding.Severity {
@@ -93,7 +104,7 @@ func SummarizeTrivyNPM(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilit
 		}
 	}
 	digest := sha256.Sum256(raw)
-	out := DevelopmentVulnerabilitySummary{SchemaVersion: 1, Provider: "trivy", Scope: "filesystem-npm-reported-cve", ReportSHA256: hex.EncodeToString(digest[:]), SourceSHA256: sourceSHA256, Status: "reported_findings", ResultCount: len(report.Results), Occurrences: total, Findings: make([]DevelopmentFinding, 0, len(counts))}
+	out := DevelopmentVulnerabilitySummary{SchemaVersion: 1, Provider: "trivy", Scope: scope, ReportSHA256: hex.EncodeToString(digest[:]), SourceSHA256: sourceSHA256, Status: "reported_findings", ResultCount: len(report.Results), Occurrences: total, Findings: make([]DevelopmentFinding, 0, len(counts))}
 	if total == 0 {
 		out.Status = "no_reported_findings_not_clean_verdict"
 	}
@@ -114,6 +125,10 @@ func SummarizeTrivyNPM(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilit
 // digest before normalization. The caller still must authenticate that digest
 // and the claimed source, scanner execution and freshness independently.
 func VerifyTrivyNPMReport(raw []byte, expectedReportSHA256, sourceSHA256 string) (DevelopmentVulnerabilitySummary, error) {
+	return verifyTrivyNPMReport(raw, expectedReportSHA256, sourceSHA256, developmentReceiptScope)
+}
+
+func verifyTrivyNPMReport(raw []byte, expectedReportSHA256, sourceSHA256, scope string) (DevelopmentVulnerabilitySummary, error) {
 	if len(raw) == 0 || len(raw) > maxTrivyReport || !trivyDigest.MatchString(expectedReportSHA256) {
 		return DevelopmentVulnerabilitySummary{}, errors.New("invalid report digest or size")
 	}
@@ -121,5 +136,5 @@ func VerifyTrivyNPMReport(raw []byte, expectedReportSHA256, sourceSHA256 string)
 	if hex.EncodeToString(digest[:]) != expectedReportSHA256 {
 		return DevelopmentVulnerabilitySummary{}, errors.New("report digest mismatch")
 	}
-	return SummarizeTrivyNPM(raw, sourceSHA256)
+	return summarizeTrivyNPM(raw, sourceSHA256, scope)
 }
