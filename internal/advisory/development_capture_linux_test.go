@@ -8,10 +8,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/GoreeCloud/wardveil/internal/coverage"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -131,4 +133,26 @@ func TestCapturedDevelopmentEvidence(t *testing.T) {
 		t.Fatal("captured receipt replay admitted")
 	}
 	t.Logf("captured npm report admitted: %d occurrences, %d advisory/severity groups; tampering and replay rejected", out.Occurrences, len(out.Findings))
+	// Independent disposable test boundary: verify the bridge without
+	// resetting or reusing the first ledger.
+	bridgeDir := filepath.Join(t.TempDir(), "bridge-ledger")
+	if err := os.Mkdir(bridgeDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	bridge, err := OpenDurableDevelopmentReplayGuard(bridgeDir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset := coverage.Asset{ID: strings.Repeat("1", 32), RevisionSHA256: sourcePin, PolicySHA256: strings.Repeat("b", 64), Required: []coverage.Requirement{{Scope: "npm-advisory", MaxAgeSeconds: 3600}, {Scope: "compromise", MaxAgeSeconds: 3600}}}
+	binding := DevelopmentCoverageBinding{AssetID: asset.ID, PolicySHA256: asset.PolicySHA256}
+	e, err := bridge.AdmitNPMCoverage(raw, wire, sig, tr, d, o, policy, asset, binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := coverage.Evaluate(coverage.Snapshot{Version: 1, Assets: []coverage.Asset{asset}, Evidence: []coverage.Evidence{e}}, now.Unix())
+	if err != nil || result.Counts.Partial != 1 || result.Counts.WithReportedFindings != 1 || result.Assets[0].Checks[0].State != "missing" || result.Assets[0].Checks[1].State != "current" {
+		t.Fatal("captured coverage classified incorrectly")
+	}
+	t.Log("captured report: current npm-advisory coverage with reported findings, compromise missing")
+
 }

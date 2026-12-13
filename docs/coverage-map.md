@@ -78,3 +78,39 @@ Future authenticated collectors, policy governance, historical finding
 management, persistence, access control, GC UI and Mesh integration are
 required. Do not use this tool as a release gate. Rollback is a reviewed
 source revert; no operational inventory or persistent data is migrated.
+
+## TrustProof bridge — combined development candidate
+
+The internal durable guard's AdmitNPMCoverage path integrates the #50
+TrustProof and #64 Coverage Map contracts with #56 strict event decoding.
+It requires an independently authorized asset/policy binding and exact
+source revision; validates the configured requirements before consuming
+a signed, database-fresh receipt; and emits only npm-advisory coverage.
+The evidence reference is the SHA-256 of existing canonical signed claims.
+The observed time is scan completion. Validity ends at the earliest of
+receipt expiry, database update deadline (conservatively floored to a
+whole second), scan age and database age limits. Coverage Map also applies
+the asset's own scope-age requirement. A completed record can have
+reported findings; other required scopes remain missing. No partial
+success is exported for rejected inputs. A replay cannot emit another
+record through the same intact durable guard.
+
+The caller must independently establish enrollment, the actual policy
+contents/digest and provenance of scanner execution and observations.
+The v1 receipt does not authenticate asset or policy identifiers;
+matching independently supplied binding values is not authentication.
+No persistent record publication, transaction joining a ledger marker
+to an inventory update, signer lifecycle, or live authorization exists.
+A crash after receipt consumption but before publication may lose the
+record; do not reset the journal to retry. Reissuing a different receipt
+is not global scan deduplication. No historical finding closure or
+release authorization is implied.
+
+Tests cover asset/policy/revision mismatch, missing scope, overdue
+policy, tampered report, nonconsumption on rejection, durable replay,
+partial coverage, and evidence expiry/policy drift with findings retained.
+The opt-in actual capture test additionally evaluates the retained real
+Trivy output from an isolated synthetic lockfile scan. Independent
+disposable ledgers are used only for separate test cases. No production
+inventory or credentials are used. Rollback is a reviewed revert of the
+bridge commit; retain consumed markers and original source branches.
