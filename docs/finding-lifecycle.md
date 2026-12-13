@@ -143,3 +143,42 @@ binding, order independence, grant/expiry/key separation, tampering,
 chronology and continued historical hold even after a valid review.
 No actual remediation, reviewer enrollment or new scanner execution.
 Rollback by reviewed source revert; preserve all existing evidence.
+
+## Durable signed-review evidence (Linux development)
+
+FindingReviewJournal uses a separate pre-provisioned owner-private
+directory and the existing privatejournal descriptor/lock/sync contract.
+Append verifies the exact signed claim against independently supplied
+current authorization and complete history before writing. A version-1
+canonical JSON envelope stores exact claim bytes, detached Ed25519
+signature and reviewer public key (base64 JSON byte fields), never a
+private key. The filename is the SHA-256 of the entire envelope plus
+.review. An identical authorized retry returns the same identifier
+without a second record; an expired or revoked retry fails. Capacity
+is 1–128 records and each envelope is at most 4096 bytes. No pruning.
+
+ReadHistory validates every bounded entry, exact canonical encoding,
+filename binding and the embedded key's self-signature, synchronizes
+files and directory, and returns deterministic order. Corruption,
+unexpected files, unsafe directory identity, capacity excess or lock
+contention reject the complete operation; no partial result. The embedded
+public key is not an authorization source. VerifyCurrent requires an
+independent current reviewer/scanner pin, grant and full current history,
+and re-runs the original review verifier. An expired historical record
+can be retained and recovered without becoming current authority. The
+record digest identifies the signed envelope, not an approval token.
+Historical self-signature checks alone do not prove prior authorized
+admission or journal completeness; the caller must not trust a
+replacement directory or accept a self-selected reviewer key.
+
+These records remain review evidence only. No finding closure, policy
+exception, release permission, live Identity lookup, or atomic transaction
+with assessment storage is implemented. Callers must protect against
+hostile local writers, deletion, substitution and cross-restart rollback,
+and independently qualify trusted time and grant revocation. No production
+storage or shared/network filesystem qualification. Non-Linux fails
+closed. Roll back source through reviewed revert; retain existing records.
+Synthetic ephemeral-key tests exercise recovery, identical retries,
+capacity, invalid signatures, revoked/expired verification, missing
+history, unknown keys, contention, corruption and directory replacement.
+No new scanner run or actual remediation is involved.
