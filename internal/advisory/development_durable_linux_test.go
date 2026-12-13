@@ -3,6 +3,7 @@
 package advisory
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -248,5 +249,53 @@ func TestDurableFreshnessDoesNotConsumeRejectedReceipt(t *testing.T) {
 	}
 	if _, err := g2.VerifyFreshOnceJSON(raw, wire, sig, tr, o, p); err == nil {
 		t.Fatal("persistent replay admitted")
+	}
+}
+
+func TestDurableDatabaseFreshAdmission(t *testing.T) {
+	raw, r, tr, key := replayFixture(t)
+	metadata, db, pins := databaseFixture(t, tr.Now)
+	d, err := VerifyDevelopmentDatabase(metadata, bytes.NewReader(db), pins, tr.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.DatabaseSHA256 = pins.DatabaseSHA256
+	tr.DatabaseSHA256 = pins.DatabaseSHA256
+	wire, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig := replaySign(t, r, key)
+	o, err := d.Observation(raw, r.SourceSHA256, r.ScannerSHA256, tr.Now.Add(-30*time.Second), tr.Now.Add(-10*time.Second), tr.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, policy := freshFixture(r)
+	dir := filepath.Join(t.TempDir(), "ledger")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	g, err := OpenDurableDevelopmentReplayGuard(dir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	overdue := d
+	overdue.nextUpdate = tr.Now
+	if _, err := g.VerifyDatabaseFreshOnceJSON(raw, wire, sig, tr, overdue, o, policy); err == nil {
+		t.Fatal("overdue database admitted")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 0 {
+		t.Fatal("rejected database consumed marker")
+	}
+	if _, err := g.VerifyDatabaseFreshOnceJSON(raw, wire, sig, tr, d, o, policy); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenDurableDevelopmentReplayGuard(dir, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reopened.VerifyDatabaseFreshOnceJSON(raw, wire, sig, tr, d, o, policy); err == nil {
+		t.Fatal("replay admitted")
 	}
 }
