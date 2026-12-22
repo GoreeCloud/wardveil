@@ -29,7 +29,7 @@ func newAPI(data *store.Store) (*httpapi.Server, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	readers, err := callers.Load(ctx, path)
+	readers, err := callers.Load(ctx, path, func(line string) { log.Print(line) })
 	if err != nil {
 		return nil, err
 	}

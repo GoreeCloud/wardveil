@@ -20,6 +20,8 @@ import (
 
 type claims map[string]any
 
+func ignore(string) {}
+
 // space is a disposable stand-in for one Identity Space, with synthetic keys.
 type space struct {
 	*httptest.Server
@@ -111,7 +113,7 @@ func (s *space) file(changes claims, mode os.FileMode) string {
 
 func TestWardveilDecidesForTheRealCaller(t *testing.T) {
 	s := newSpace(t)
-	r, err := Load(t.Context(), s.file(nil, 0o600))
+	r, err := Load(t.Context(), s.file(nil, 0o600), ignore)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,18 +165,47 @@ func TestLoadRefusesUnsafeConfiguration(t *testing.T) {
 		"untrusted issuer":   {"ca_file": ""},
 		"unknown field":      {"reader": "person-2"},
 	} {
-		if _, err := Load(t.Context(), s.file(changes, 0o600)); err == nil {
+		if _, err := Load(t.Context(), s.file(changes, 0o600), ignore); err == nil {
 			t.Error("accepted", name)
 		} else if strings.Contains(err.Error(), "synthetic") {
 			t.Error("credential in error", name)
 		}
 	}
 	for _, mode := range []os.FileMode{0o640, 0o604, 0o620} {
-		if _, err := Load(t.Context(), s.file(nil, mode)); err == nil {
+		if _, err := Load(t.Context(), s.file(nil, mode), ignore); err == nil {
 			t.Errorf("accepted mode %o", mode)
 		}
 	}
-	if _, err := Load(t.Context(), t.TempDir()); err == nil {
+	if _, err := Load(t.Context(), t.TempDir(), ignore); err == nil {
 		t.Error("accepted a folder")
+	}
+}
+
+func TestRefusalsAreLoggedWithoutNamingAnyone(t *testing.T) {
+	s := newSpace(t)
+	var lines []string
+	r, err := Load(t.Context(), s.file(nil, 0o600), func(line string) { lines = append(lines, line) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	r.now = func() time.Time { return now }
+	stranger := s.token(claims{"sub": "person-2"})
+	for range 5 {
+		r.Check(t.Context(), stranger)
+	}
+	r.Check(t.Context(), "not-a-token")
+	r.Check(t.Context(), s.token(nil)) // Allowed: no line.
+	now = now.Add(logEvery)
+	r.Check(t.Context(), s.token(claims{"sub": "person-2"}))
+	now = now.Add(-time.Hour) // A clock that moves back must not silence the log.
+	r.Check(t.Context(), s.token(claims{"sub": "person-2"}))
+	want := []string{"status read refused: status=403 reason=not_listed", "status read refused: status=401 reason=format",
+		"status read refused: status=403 reason=not_listed earlier_unlogged=4", "status read refused: status=403 reason=not_listed"}
+	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("%q", lines)
+	}
+	if _, err := Load(t.Context(), s.file(nil, 0o600), nil); err == nil {
+		t.Fatal("refusals could be lost silently")
 	}
 }
