@@ -1,0 +1,13 @@
+# Replace the example address with this server's private overlay address.
+base-url: "http://100.64.0.1:2586"
+listen-http: ":8080"
+auth-file: "/var/lib/ntfy/user.db"
+auth-default-access: "deny-all"
+cache-file: "/var/lib/ntfy/cache.db"
+cache-duration: "72h"
+enable-signup: false
+enable-login: false
+enable-reservations: false
+web-root: "disable"
+global-topic-limit: 20
+log-level: "warn"

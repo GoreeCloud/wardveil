@@ -1,0 +1,13 @@
+# Do not add Condition*= here. systemd skips a unit with an unmet condition
+# without failing it, which would stop alerts silently.
+[Unit]
+Description=Check for Wardveil alerts every five minutes
+
+[Timer]
+OnCalendar=*:0/5
+RandomizedDelaySec=30
+AccuracySec=15
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

@@ -31,8 +31,10 @@ jobs:
           persist-credentials: false
       - name: Offline pulse tests
         run: python3 -m unittest discover -s tests -p 'test_security_pulse.py' -v
+      - name: Alert delivery tests
+        run: python3 -m unittest discover -s tests -p 'test_security_alert.py' -v
       - name: Verify unit files
         run: |
           mkdir -p "$HOME/.local/libexec/wardveil"
-          cp tools/pulse/wardveil_pulse.py "$HOME/.local/libexec/wardveil/"
-          systemd-analyze verify --user --man=no deploy/pulse/wardveil-pulse.service deploy/pulse/wardveil-pulse.timer
+          cp tools/pulse/wardveil_pulse.py tools/alert/wardveil_alert.py "$HOME/.local/libexec/wardveil/"
+          systemd-analyze verify --user --man=no deploy/pulse/wardveil-pulse.service deploy/pulse/wardveil-pulse.timer deploy/alert/wardveil-alert.service deploy/alert/wardveil-alert.timer deploy/alert/ntfy/wardveil-ntfy-private.socket
