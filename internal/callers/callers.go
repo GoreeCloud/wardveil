@@ -10,9 +10,12 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"sync"
+	"time"
 
 	"github.com/GoreeCloud/identity/integrations/oidc/accesstoken"
 )
@@ -37,10 +40,28 @@ type config struct {
 type Readers struct {
 	verifier *accesstoken.Verifier
 	allowed  map[string]bool
+	log      func(string)
+	now      func() time.Time
+
+	mu       sync.Mutex
+	refusals map[string]*refusals
 }
 
-// Load reads a private configuration file and connects to its issuer.
-func Load(ctx context.Context, path string) (*Readers, error) {
+// refusals counts one reason between two log lines.
+type refusals struct {
+	logged time.Time
+	silent int
+}
+
+// logEvery limits the log to one line per reason, so that nobody can fill it.
+const logEvery = time.Minute
+
+// Load reads a private configuration file and connects to its issuer. Refusals
+// go to log as one short line.
+func Load(ctx context.Context, path string, log func(string)) (*Readers, error) {
+	if log == nil {
+		return nil, errConfig
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, errConfig
@@ -83,7 +104,7 @@ func Load(ctx context.Context, path string) (*Readers, error) {
 	if err != nil {
 		return nil, errors.New("status caller issuer unavailable or invalid")
 	}
-	return &Readers{verifier, allowed}, nil
+	return &Readers{verifier: verifier, allowed: allowed, log: log, now: time.Now, refusals: map[string]*refusals{}}, nil
 }
 
 // Check returns 200 only for a live token whose subject is on Wardveil's list.
@@ -93,11 +114,33 @@ func (r *Readers) Check(ctx context.Context, token string) int {
 	var denied *accesstoken.Denied
 	switch {
 	case errors.As(err, &denied):
-		return denied.Status()
+		return r.refuse(denied.Status(), denied.Reason)
 	case err != nil:
-		return http.StatusServiceUnavailable
+		return r.refuse(http.StatusServiceUnavailable, "configuration")
 	case !r.allowed[caller.Subject]:
-		return http.StatusForbidden
+		return r.refuse(http.StatusForbidden, "not_listed")
 	}
 	return http.StatusOK
+}
+
+// refuse logs the first refusal for a reason, then counts more of the same for
+// a minute. Reasons are fixed words. The line names no caller and no token.
+func (r *Readers) refuse(status int, reason string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	seen, now := r.refusals[reason], r.now()
+	if seen == nil {
+		seen = &refusals{}
+		r.refusals[reason] = seen
+	} else if passed := now.Sub(seen.logged); passed >= 0 && passed < logEvery {
+		seen.silent++
+		return status
+	}
+	line := fmt.Sprintf("status read refused: status=%d reason=%s", status, reason)
+	if seen.silent > 0 {
+		line += fmt.Sprintf(" earlier_unlogged=%d", seen.silent)
+	}
+	seen.logged, seen.silent = now, 0
+	r.log(line)
+	return status
 }
