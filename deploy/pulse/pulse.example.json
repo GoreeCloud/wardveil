@@ -1,0 +1,18 @@
+{
+  "schema": "goreecloud.wardveil.pulse-config.v1",
+  "expected_host": "example-host",
+  "system_services": ["ssh"],
+  "user_timers": ["wardveil-pulse.timer"],
+  "listeners": ["tcp/22@any", "udp/68@bound"],
+  "login_accounts": ["root", "operator"],
+  "watched_files": [
+    {
+      "label": "operator-authorized-keys",
+      "path": "~/.ssh/authorized_keys",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "package_index_max_age_hours": 48,
+  "health_report": null,
+  "accepted": []
+}

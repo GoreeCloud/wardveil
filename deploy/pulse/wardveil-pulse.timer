@@ -1,0 +1,14 @@
+# Do not add Condition*= here. systemd skips a unit with an unmet condition
+# without failing it, so a renamed host would stop monitoring silently. The
+# program checks the host itself and fails visibly.
+[Unit]
+Description=Run the Wardveil security pulse every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+RandomizedDelaySec=60
+AccuracySec=30
+Persistent=yes
+
+[Install]
+WantedBy=timers.target
