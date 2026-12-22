@@ -22,3 +22,17 @@ jobs:
         run: go vet ./...
       - name: Race-tested unit tests
         run: go test -race ./...
+  security-pulse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # official v7
+        with:
+          persist-credentials: false
+      - name: Offline pulse tests
+        run: python3 -m unittest discover -s tests -p 'test_security_pulse.py' -v
+      - name: Verify unit files
+        run: |
+          mkdir -p "$HOME/.local/libexec/wardveil"
+          cp tools/pulse/wardveil_pulse.py "$HOME/.local/libexec/wardveil/"
+          systemd-analyze verify --user --man=no deploy/pulse/wardveil-pulse.service deploy/pulse/wardveil-pulse.timer

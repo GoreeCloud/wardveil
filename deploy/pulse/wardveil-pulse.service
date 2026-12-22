@@ -1,0 +1,15 @@
+[Unit]
+Description=Wardveil read-only host security pulse
+Documentation=https://github.com/GoreeCloud/wardveil
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/.local/libexec/wardveil/wardveil_pulse.py
+TimeoutStartSec=120
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/wardveil-pulse
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
