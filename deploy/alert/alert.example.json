@@ -1,0 +1,27 @@
+{
+  "schema": "goreecloud.wardveil.alert-config.v1",
+  "label": "Example server",
+  "source": {
+    "type": "pulse",
+    "path": "~/.local/state/wardveil-pulse/latest.json",
+    "max_age_minutes": 45
+  },
+  "heartbeat_file": null,
+  "reminder_hours": 24,
+  "channels": [
+    {
+      "type": "ntfy",
+      "url": "http://127.0.0.1:2586",
+      "topic": "example-alerts",
+      "token_file": "~/.config/wardveil/ntfy-token"
+    },
+    {
+      "type": "smtp",
+      "host": "smtp.example.com",
+      "port": 465,
+      "username": "alerts@example.com",
+      "recipient": "operator@example.com",
+      "password_file": "~/.config/wardveil/smtp-password"
+    }
+  ]
+}

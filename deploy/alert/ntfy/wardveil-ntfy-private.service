@@ -1,0 +1,12 @@
+[Unit]
+Description=Forward private phone alert connections to ntfy
+Requires=wardveil-ntfy-private.socket
+After=wardveil-ntfy-private.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --connections-max=64 127.0.0.1:2586
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

@@ -1,0 +1,13 @@
+# Accept phone connections on the private overlay address only. FreeBind lets
+# this start before the overlay network is up, so a restart cannot leave the
+# phone without alerts. Replace the example address.
+[Unit]
+Description=Private address for Wardveil phone alerts
+
+[Socket]
+ListenStream=100.64.0.1:2586
+FreeBind=yes
+NoDelay=yes
+
+[Install]
+WantedBy=sockets.target

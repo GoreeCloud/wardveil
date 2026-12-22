@@ -1,0 +1,16 @@
+[Unit]
+Description=Deliver Wardveil alerts
+Documentation=https://github.com/GoreeCloud/wardveil
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/.local/libexec/wardveil/wardveil_alert.py
+TimeoutStartSec=120
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# Add the directory of heartbeat_file in a drop-in when it is used.
+ReadWritePaths=%h/.local/state/wardveil-alert
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

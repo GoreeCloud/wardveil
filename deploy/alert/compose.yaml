@@ -1,0 +1,33 @@
+name: wardveil-ntfy
+services:
+  ntfy:
+    image: binwiederhier/ntfy:v2.38.4@sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559
+    command: ["serve"]
+    # Set both in a private .env file next to this one.
+    user: "${NTFY_UID:?set NTFY_UID}:${NTFY_GID:?set NTFY_GID}"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 100
+    ports:
+      - "127.0.0.1:${NTFY_PORT:-2586}:8080"
+    volumes:
+      - type: bind
+        source: ./ntfy/server.yml
+        target: /etc/ntfy/server.yml
+        read_only: true
+      - type: bind
+        source: ./data
+        target: /var/lib/ntfy
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:8080/v1/health | grep -q '\"healthy\":true'"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: local
+      options: {max-size: "1m", max-file: "3"}
