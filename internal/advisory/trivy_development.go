@@ -54,6 +54,13 @@ func SummarizeTrivyNPMAdvisories(raw []byte, sourceSHA256 string) (DevelopmentVu
 	return summarizeTrivyNPM(raw, sourceSHA256, developmentAdvisoryScope)
 }
 
+// SummarizeTrivyNPMWithCanary accepts Trivy's real clean-target shape, which
+// omits the finding list, only when the same report proves that vulnerability
+// matching ran by reporting the Wardveil scan canary. See scan_canary.go.
+func SummarizeTrivyNPMWithCanary(raw []byte, sourceSHA256 string) (DevelopmentVulnerabilitySummary, error) {
+	return summarizeTrivyNPM(raw, sourceSHA256, developmentCanaryScope)
+}
+
 func summarizeTrivyNPM(raw []byte, sourceSHA256, scope string) (DevelopmentVulnerabilitySummary, error) {
 	var empty DevelopmentVulnerabilitySummary
 	reject := errors.New("unsupported or invalid development vulnerability report")
@@ -71,16 +78,28 @@ func summarizeTrivyNPM(raw []byte, sourceSHA256, scope string) (DevelopmentVulne
 	type key struct{ id, severity string }
 	counts := make(map[key]int)
 	total := 0
+	canaries := 0
 	for _, item := range report.Results {
 		if core.HasAmbiguousFlatJSONKeys(item) {
 			return empty, reject
 		}
+		if scope == developmentCanaryScope {
+			canary, err := checkScanCanary(item)
+			if err != nil {
+				return empty, reject
+			}
+			if canary {
+				canaries++
+				continue
+			}
+		}
 		var result struct {
+			Packages        []json.RawMessage `json:"Packages"`
 			Class           string            `json:"Class"`
 			Type            string            `json:"Type"`
 			Vulnerabilities []json.RawMessage `json:"Vulnerabilities"`
 		}
-		if err := json.Unmarshal(item, &result); err != nil || result.Class != "lang-pkgs" || result.Type != "npm" || result.Vulnerabilities == nil || len(result.Vulnerabilities) > maxTrivyFindings-total {
+		if err := json.Unmarshal(item, &result); err != nil || result.Class != "lang-pkgs" || result.Type != "npm" || (result.Vulnerabilities == nil && (scope != developmentCanaryScope || !omittedFindingList(item) || len(result.Packages) == 0)) || len(result.Vulnerabilities) > maxTrivyFindings-total {
 			return empty, reject
 		}
 		for _, row := range result.Vulnerabilities {
@@ -91,7 +110,7 @@ func summarizeTrivyNPM(raw []byte, sourceSHA256, scope string) (DevelopmentVulne
 				ID       string `json:"VulnerabilityID"`
 				Severity string `json:"Severity"`
 			}
-			if err := json.Unmarshal(row, &finding); err != nil || !(trivyCVE.MatchString(finding.ID) || (scope == developmentAdvisoryScope && trivyNSWG.MatchString(finding.ID))) {
+			if err := json.Unmarshal(row, &finding); err != nil || !(trivyCVE.MatchString(finding.ID) || (scope != developmentReceiptScope && trivyNSWG.MatchString(finding.ID))) {
 				return empty, reject
 			}
 			switch finding.Severity {
@@ -103,8 +122,13 @@ func summarizeTrivyNPM(raw []byte, sourceSHA256, scope string) (DevelopmentVulne
 			total++
 		}
 	}
+	// Exactly one canary, plus at least one real target. A report holding
+	// only the canary assessed nothing and must not become clean coverage.
+	if scope == developmentCanaryScope && (canaries != 1 || len(report.Results) < 2) {
+		return empty, reject
+	}
 	digest := sha256.Sum256(raw)
-	out := DevelopmentVulnerabilitySummary{SchemaVersion: 1, Provider: "trivy", Scope: scope, ReportSHA256: hex.EncodeToString(digest[:]), SourceSHA256: sourceSHA256, Status: "reported_findings", ResultCount: len(report.Results), Occurrences: total, Findings: make([]DevelopmentFinding, 0, len(counts))}
+	out := DevelopmentVulnerabilitySummary{SchemaVersion: 1, Provider: "trivy", Scope: scope, ReportSHA256: hex.EncodeToString(digest[:]), SourceSHA256: sourceSHA256, Status: "reported_findings", ResultCount: len(report.Results) - canaries, Occurrences: total, Findings: make([]DevelopmentFinding, 0, len(counts))}
 	if total == 0 {
 		out.Status = "no_reported_findings_not_clean_verdict"
 	}

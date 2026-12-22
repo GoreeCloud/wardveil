@@ -11,6 +11,14 @@ const developmentReceiptDomain = "Wardveil/TrivyNPM/development-receipt/v1\x00"
 const developmentReceiptScope = "filesystem-npm-reported-cve"
 const developmentAdvisoryScope = "filesystem-npm-reported-cve-nswg"
 
+// developmentCanaryScope additionally claims that the scanned tree held the
+// Wardveil scan canary. Only this scope may interpret an omitted finding list.
+const developmentCanaryScope = "filesystem-npm-reported-cve-nswg-canary"
+
+func validDevelopmentScope(scope string) bool {
+	return scope == developmentReceiptScope || scope == developmentAdvisoryScope || scope == developmentCanaryScope
+}
+
 // DevelopmentReceipt is a signed claim, not proof of scan execution.
 // All timestamps are UTC Unix seconds. Hashes use lowercase SHA-256.
 type DevelopmentReceipt struct {
@@ -36,7 +44,7 @@ type DevelopmentTrust struct {
 }
 
 func (r DevelopmentReceipt) signingBytes() ([]byte, error) {
-	if r.Version != 1 || (r.Scope != developmentReceiptScope && r.Scope != developmentAdvisoryScope) ||
+	if r.Version != 1 || !validDevelopmentScope(r.Scope) ||
 		!trivyDigest.MatchString(r.ReportSHA256) || !trivyDigest.MatchString(r.SourceSHA256) ||
 		!trivyDigest.MatchString(r.ScannerSHA256) || !trivyDigest.MatchString(r.DatabaseSHA256) ||
 		r.IssuedAt <= 0 || r.ExpiresAt <= r.IssuedAt || r.ExpiresAt-r.IssuedAt > 900 {

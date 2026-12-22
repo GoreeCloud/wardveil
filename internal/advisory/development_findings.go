@@ -117,13 +117,18 @@ func componentFindings(raw []byte, assetID, scope string) ([]ComponentFinding, e
 			return nil, reject
 		}
 		targets[result.Target] = true
+		// The control was verified by the report validator. It is not part of
+		// the asset, so it must never be tracked as one of its findings.
+		if scope == developmentCanaryScope && result.Target == scanCanaryTarget {
+			continue
+		}
 		for _, row := range result.Vulnerabilities {
 			if core.HasAmbiguousFlatJSONKeys(row) {
 				return nil, reject
 			}
 			var f struct{ VulnerabilityID, PkgID, PkgName, InstalledVersion, Severity string }
 			if json.Unmarshal(row, &f) != nil || len(f.PkgName) > 214 || !npmName.MatchString(f.PkgName) || len(f.InstalledVersion) > 128 || !packageVersion.MatchString(f.InstalledVersion) || f.PkgID != f.PkgName+"@"+f.InstalledVersion || severityRank(f.Severity) < 0 ||
-				!(trivyCVE.MatchString(f.VulnerabilityID) || (scope == developmentAdvisoryScope && trivyNSWG.MatchString(f.VulnerabilityID))) {
+				!(trivyCVE.MatchString(f.VulnerabilityID) || (scope != developmentReceiptScope && trivyNSWG.MatchString(f.VulnerabilityID))) {
 				return nil, reject
 			}
 			// Canonical tuple for stable grouping within an enrolled asset. This
