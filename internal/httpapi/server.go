@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
@@ -24,7 +25,12 @@ type Server struct {
 	readHash      [32]byte
 	statusHash    [32]byte
 	statusEnabled bool
+	statusCheck   StatusCheck
 }
+
+// StatusCheck decides about one status caller from its Identity token. It
+// returns 200 to allow, or the HTTP status of the refusal.
+type StatusCheck func(ctx context.Context, token string) int
 
 // New preserves the legacy two-scope API with no status route.
 func New(data *store.Store, ingestToken, readToken string) (*Server, error) {
@@ -54,12 +60,26 @@ func NewWithStatus(data *store.Store, ingestToken, readToken, statusToken string
 	return server, nil
 }
 
+// NewWithStatusCallers opts into the status route with a decision about each
+// caller. No shared status token exists then, so nothing can skip the decision.
+func NewWithStatusCallers(data *store.Store, ingestToken, readToken string, check StatusCheck) (*Server, error) {
+	if check == nil {
+		return nil, errors.New("a status caller check is required")
+	}
+	server, err := New(data, ingestToken, readToken)
+	if err != nil {
+		return nil, err
+	}
+	server.statusCheck, server.statusEnabled = check, true
+	return server, nil
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	if s.statusEnabled {
 		mux.HandleFunc("GET /v1/status", func(w http.ResponseWriter, r *http.Request) {
 			// Authorize before returning any journal-writability signal.
-			if !s.authorize(w, r, s.statusHash) {
+			if !s.authorizeStatus(w, r) {
 				return
 			}
 			if r.URL.RawQuery != "" || r.URL.ForceQuery || r.ContentLength > 0 || len(r.TransferEncoding) != 0 {
@@ -198,18 +218,51 @@ func (s *Server) Handler() http.Handler {
 	})
 }
 
-func (s *Server) authorize(w http.ResponseWriter, r *http.Request, expected [32]byte) bool {
+func (s *Server) authorizeStatus(w http.ResponseWriter, r *http.Request) bool {
+	if s.statusCheck == nil {
+		return s.authorize(w, r, s.statusHash)
+	}
+	token, ok := bearer(w, r, maxCallerToken)
+	if !ok {
+		return false
+	}
+	switch s.statusCheck(r.Context(), token) {
+	case http.StatusOK:
+		return true
+	case http.StatusUnauthorized:
+		problem(w, http.StatusUnauthorized, "valid access token required")
+	case http.StatusForbidden:
+		problem(w, http.StatusForbidden, "access denied")
+	default:
+		problem(w, http.StatusServiceUnavailable, "caller cannot be checked now")
+	}
+	return false
+}
+
+// Identity tokens are signed and longer than the static credentials.
+const (
+	maxStaticToken = 1024
+	maxCallerToken = 8192
+)
+
+// bearer returns the only bearer token of a request, or answers 401.
+func bearer(w http.ResponseWriter, r *http.Request, limit int) (string, bool) {
 	values := r.Header.Values("Authorization")
-	if len(values) != 1 {
-		problem(w, http.StatusUnauthorized, "bearer token required")
+	if len(values) == 1 {
+		if parts := strings.Fields(values[0]); len(parts) == 2 && parts[0] == "Bearer" && len(parts[1]) <= limit {
+			return parts[1], true
+		}
+	}
+	problem(w, http.StatusUnauthorized, "bearer token required")
+	return "", false
+}
+
+func (s *Server) authorize(w http.ResponseWriter, r *http.Request, expected [32]byte) bool {
+	token, ok := bearer(w, r, maxStaticToken)
+	if !ok {
 		return false
 	}
-	parts := strings.Fields(values[0])
-	if len(parts) != 2 || parts[0] != "Bearer" || len(parts[1]) > 1024 {
-		problem(w, http.StatusUnauthorized, "bearer token required")
-		return false
-	}
-	actual := sha256.Sum256([]byte(parts[1]))
+	actual := sha256.Sum256([]byte(token))
 	if subtle.ConstantTimeCompare(actual[:], expected[:]) != 1 {
 		problem(w, http.StatusForbidden, "access denied")
 		return false
