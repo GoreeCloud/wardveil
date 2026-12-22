@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -30,7 +31,7 @@ var errConfig = errors.New("invalid status caller configuration")
 
 type config struct {
 	Issuer         string   `json:"issuer"`         // One Identity Space.
-	Secret         string   `json:"secret"`         // Wardveil's own Identity credential.
+	KeyFile        string   `json:"key_file"`       // Wardveil's own key. No shared secret is accepted.
 	CAFile         string   `json:"ca_file"`        // Optional. Empty uses the system roots.
 	Intermediaries []string `json:"intermediaries"` // Services that may call for someone, such as mesh-api.
 	Readers        []string `json:"readers"`        // Subjects of the allowed people and service accounts.
@@ -67,7 +68,7 @@ func Load(ctx context.Context, path string, log func(string)) (*Readers, error) 
 		return nil, errConfig
 	}
 	defer file.Close()
-	// The file holds a credential, so nobody else may read or change it.
+	// The file decides who has access, so nobody else may read or change it.
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
 		return nil, errors.New("status caller configuration must be a private regular file")
@@ -82,7 +83,11 @@ func Load(ctx context.Context, path string, log func(string)) (*Readers, error) 
 	if decoder.Decode(&c) != nil || decoder.Decode(new(any)) != io.EOF || len(c.Intermediaries) == 0 || len(c.Readers) == 0 {
 		return nil, errConfig
 	}
-	settings := accesstoken.Config{Issuer: c.Issuer, Audience: audience, Secret: c.Secret, Callers: map[string]accesstoken.CallerType{}}
+	key, err := accesstoken.LoadClientKey(c.KeyFile)
+	if err != nil || !filepath.IsAbs(c.KeyFile) {
+		return nil, errors.New("status caller key must be an absolute path to a private P-256 key file")
+	}
+	settings := accesstoken.Config{Issuer: c.Issuer, Audience: audience, Key: key, Callers: map[string]accesstoken.CallerType{}}
 	for _, id := range c.Intermediaries {
 		settings.Callers[id] = accesstoken.Intermediary
 	}

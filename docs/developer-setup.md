@@ -57,17 +57,23 @@ With a shared status token, Wardveil knows only that Mesh is asking. To decide f
 ```json
 {
   "issuer": "https://identity.example.invalid/realms/example",
-  "secret": "Wardveil's own Identity credential",
+  "key_file": "/path/to/wardveil-api.key",
   "ca_file": "/path/to/private-ca.pem",
   "intermediaries": ["mesh-api"],
   "readers": ["subject-id-of-an-allowed-person-or-service"]
 }
 ```
 
+- `key_file` holds Wardveil's own private key for [signing in to Identity](https://github.com/GoreeCloud/identity/blob/main/docs/SERVICE-ACCESS-TOKENS.md#signing-in-with-a-key). Make it on the machine that runs Wardveil. The command prints only the public half, which Identity needs:
+
+  ```sh
+  go run github.com/GoreeCloud/identity/integrations/oidc/accesstoken/cmd/client-key new --out /path/to/wardveil-api.key
+  ```
+
 - Mesh exchanges its caller's token at GoreeCloud Identity for one that only Wardveil accepts. The rules are in Identity's [service access-token profile](https://github.com/GoreeCloud/identity/blob/main/docs/SERVICE-ACCESS-TOKENS.md#calling-another-service-for-a-caller).
 - Wardveil checks every token online, then looks for the caller's subject in `readers`. A valid token is not enough. Neither Mesh nor Identity can add someone to the list.
 - Answers are 401 for an unusable token, 403 for a caller who is not allowed, and 503 when Identity cannot answer. A 503 refusal has no `schema_version`, so it cannot be mistaken for a degraded status.
-- Startup fails if the file is readable by others, if Identity is unavailable, or if `WARDVEIL_STATUS_TOKEN` is also set. The shared token would let a caller skip the decision.
+- Startup fails if the file or the key is readable by others, if a shared `secret` is given, if Identity is unavailable, or if `WARDVEIL_STATUS_TOKEN` is also set. The shared token would let a caller skip the decision.
 - Refusals are logged with their status and a fixed reason, such as `not_listed`. The log names no caller and no token. Each reason gets at most one line a minute, and the next line says how many were left out.
 - Changing the list needs a restart. Online checks have no rate limit yet.
 
