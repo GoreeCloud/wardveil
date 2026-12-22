@@ -10,7 +10,7 @@
 
 ## Scope
 
-This initial Go standard-library service implements only a tightly scoped, single-instance security **event ingestion and listing** loop. It is **not** an antivirus engine, SIEM, incident tracker, auth platform, hosted API, or hardened production service. No network blocking, file quarantine, credential handling, or session revocation is implemented. The service deliberately binds to a loopback IP and has no TLS listener; do not forward or expose it publicly. It has no tenant isolation, role directory, retention scheduler, database replication, or production-grade transactional store. `GET /healthz` is a minimal process/journal-writability signal, not full operational readiness.
+This initial Go service implements only a tightly scoped, single-instance security **event ingestion and listing** loop. It is **not** an antivirus engine, SIEM, incident tracker, auth platform, hosted API, or hardened production service. No network blocking, file quarantine, credential handling, or session revocation is implemented. The service deliberately binds to a loopback IP and has no TLS listener; do not forward or expose it publicly. It has no tenant isolation, role directory, retention scheduler, database replication, or production-grade transactional store. `GET /healthz` is a minimal process/journal-writability signal, not full operational readiness.
 
 ## Build and test
 
@@ -44,11 +44,33 @@ The example timestamp is illustrative; substitute a current RFC3339 timestamp wh
 ## API contract — prototype
 
 - `GET /healthz` — unauthenticated minimal liveness and in-process journal-writability status; 503 after a detected uncertain journal write **or** when the development event capacity is exhausted. It is not a full runtime readiness or remote-dependency probe.
-- `GET /v1/status` — **disabled/404 by default** until `WARDVEIL_STATUS_TOKEN` is set. Requires a distinct status-only Bearer token; neither event-ingest nor event-read tokens authorize it, and the status token cannot read or ingest events. A valid read returns a minimal `wardveil.status.v1` response `{schema_version,state,observed_at}` (UTC source-observed millisecond timestamp). HTTP 200 maps to `ok` when the journal is writable, HTTP 503 to `degraded` when it is not. Query parameters and request bodies are rejected; no event identities, counts or payloads are included. `/healthz` remains unauthenticated and unchanged.
+- `GET /v1/status` — **disabled/404 by default** until `WARDVEIL_STATUS_TOKEN` or `WARDVEIL_STATUS_CALLERS` is set. With the token, requires a distinct status-only Bearer token; neither event-ingest nor event-read tokens authorize it, and the status token cannot read or ingest events. A valid read returns a minimal `wardveil.status.v1` response `{schema_version,state,observed_at}` (UTC source-observed millisecond timestamp). HTTP 200 maps to `ok` when the journal is writable, HTTP 503 to `degraded` when it is not. Query parameters and request bodies are rejected; no event identities, counts or payloads are included. `/healthz` remains unauthenticated and unchanged.
 - `POST /v1/events` — ingest-scope Bearer token; one strict JSON event with case-insensitively unique field names (duplicate keys return HTTP 400); 4 KiB maximum; required fields: `schema_version`, `source`, `source_event_id`, `event_type`, `severity`, `asset_id`, `occurred_at`. Supports `schema_version=1` and severity `info|low|medium|high|critical`. Source, type and asset are bounded opaque identifiers, not arbitrary log message bodies. Event time must not be more than five minutes ahead or over 365 days old.
 - `GET /v1/events?limit=25` — read-scope token; limit 1–100, most recent first. No pagination or filtering yet.
 - Same `(source, source_event_id)` with identical data returns existing event; conflicting reuse returns HTTP 409.
 - Response status codes include 201 created, 200 replay/list, 400 invalid request, 401 missing credentials, 403 insufficient credentials, 409 conflicting replay, 413 oversized request, 415 unsupported content type, 422 invalid input, 503 uncertain journal write requiring recovery, 507 capacity exceeded, 500 other storage error.
+
+## Deciding about each status caller
+
+With a shared status token, Wardveil knows only that Mesh is asking. To decide for the real caller instead, set `WARDVEIL_STATUS_CALLERS` to a private JSON file (mode `0600`):
+
+```json
+{
+  "issuer": "https://identity.example.invalid/realms/example",
+  "secret": "Wardveil's own Identity credential",
+  "ca_file": "/path/to/private-ca.pem",
+  "intermediaries": ["mesh-api"],
+  "readers": ["subject-id-of-an-allowed-person-or-service"]
+}
+```
+
+- Mesh exchanges its caller's token at GoreeCloud Identity for one that only Wardveil accepts. The rules are in Identity's [service access-token profile](https://github.com/GoreeCloud/identity/blob/main/docs/SERVICE-ACCESS-TOKENS.md#calling-another-service-for-a-caller).
+- Wardveil checks every token online, then looks for the caller's subject in `readers`. A valid token is not enough. Neither Mesh nor Identity can add someone to the list.
+- Answers are 401 for an unusable token, 403 for a caller who is not allowed, and 503 when Identity cannot answer. A 503 refusal has no `schema_version`, so it cannot be mistaken for a degraded status.
+- Startup fails if the file is readable by others, if Identity is unavailable, or if `WARDVEIL_STATUS_TOKEN` is also set. The shared token would let a caller skip the decision.
+- Changing the list needs a restart. Refusals are not logged yet, and online checks have no rate limit.
+
+This covers `/v1/status` only. Event routes keep their static tokens. Development only: no real issuer, credential or reader is configured anywhere.
 
 ## Security and operational limitations
 
