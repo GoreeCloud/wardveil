@@ -1,0 +1,21 @@
+{
+  "schema": "goreecloud.wardveil.alert-config.v1",
+  "label": "Example server",
+  "source": {
+    "type": "heartbeat",
+    "path": "/srv/example-shared/wardveil-heartbeat.json",
+    "max_age_minutes": 45
+  },
+  "heartbeat_file": null,
+  "reminder_hours": 24,
+  "channels": [
+    {
+      "type": "smtp",
+      "host": "smtp.example.com",
+      "port": 465,
+      "username": "alerts@example.com",
+      "recipient": "operator@example.com",
+      "password_file": "~/.config/wardveil/smtp-password"
+    }
+  ]
+}
