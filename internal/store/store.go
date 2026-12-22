@@ -24,6 +24,7 @@ var (
 	ErrUncertain = errors.New("event journal write outcome uncertain; operator recovery required")
 	ErrLocked    = errors.New("event journal already has an active writer")
 	ErrPlatform  = errors.New("exclusive event journal locking is unavailable on this platform")
+	ErrClosed    = errors.New("event journal is closed")
 )
 
 const maxEvents = 10000
@@ -34,6 +35,7 @@ type Store struct {
 	records   []core.Event
 	byKey     map[string]int
 	uncertain bool
+	closed    bool
 }
 
 func Open(dir string) (*Store, error) {
@@ -100,7 +102,7 @@ func (s *Store) load() error {
 		// A local journal record is still untrusted input. Reject ambiguous
 		// Unicode-folded keys before decoding to prevent silent source,
 		// severity or event-ID replacement during recovery.
-		if core.HasAmbiguousFlatJSONKeys(scan.Bytes()) {
+		if core.HasInvalidEventWireShape(scan.Bytes()) {
 			return errors.New("invalid or ambiguous persisted event record")
 		}
 		var event core.Event
@@ -135,19 +137,31 @@ func (s *Store) load() error {
 	return err
 }
 
-func (s *Store) Close() error { s.mu.Lock(); defer s.mu.Unlock(); return s.file.Close() }
+func (s *Store) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return ErrClosed
+	}
+	// Fence acknowledgements before releasing the exclusive writer handle.
+	s.closed = true
+	return s.file.Close()
+}
 
 // Writable reports whether this process can acknowledge a new journal append.
 // An uncertain write or exhausted event capacity makes ingest unavailable.
 func (s *Store) Writable() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return !s.uncertain && len(s.records) < maxEvents
+	return !s.closed && !s.uncertain && len(s.records) < maxEvents
 }
 
 func (s *Store) Add(input core.EventInput) (core.Event, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return core.Event{}, false, ErrClosed
+	}
 	if s.uncertain {
 		return core.Event{}, false, ErrUncertain
 	}

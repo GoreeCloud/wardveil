@@ -78,6 +78,11 @@ func TestFileAdmissionPrivateDirectoryAndScope(t *testing.T) {
 	if err := os.Mkdir(private, 0755); err != nil {
 		t.Fatal(err)
 	}
+	// Mkdir honours the umask. Set the mode explicitly so a hardened host
+	// with umask 077 still exercises the world-readable case.
+	if err := os.Chmod(private, 0755); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := OpenFileAdmission(private); err == nil {
 		t.Fatal("world-readable directory accepted")
 	}
