@@ -267,3 +267,24 @@ func TestRefusalsAreLoggedWithoutNamingAnyone(t *testing.T) {
 		t.Fatal("refusals could be lost silently")
 	}
 }
+
+func TestOneCallerCannotUseUpIdentity(t *testing.T) {
+	s := newSpace(t)
+	var lines []string
+	r, err := Load(t.Context(), s.file(nil, 0o600), func(line string) { lines = append(lines, line) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, got := s.token(nil), http.StatusOK
+	for range 50 * accesstoken.MaxRequestBurst {
+		if got = r.Check(t.Context(), token); got != http.StatusOK {
+			break
+		}
+	}
+	if got != http.StatusServiceUnavailable || strings.Join(lines, "\n") != "status read refused: status=503 reason=busy" {
+		t.Fatal("no limit", got, lines)
+	}
+	if got := r.Check(t.Context(), s.token(claims{"sub": "service-1", "auth_time": nil})); got != http.StatusOK {
+		t.Fatal("another caller was refused", got)
+	}
+}
