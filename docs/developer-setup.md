@@ -75,7 +75,8 @@ With a shared status token, Wardveil knows only that Mesh is asking. To decide f
 - Answers are 401 for an unusable token, 403 for a caller who is not allowed, and 503 when Identity cannot answer. A 503 refusal has no `schema_version`, so it cannot be mistaken for a degraded status.
 - Startup fails if the file or the key is readable by others, if a shared `secret` is given, if Identity is unavailable, or if `WARDVEIL_STATUS_TOKEN` is also set. The shared token would let a caller skip the decision.
 - Refusals are logged with their status and a fixed reason, such as `not_listed`. The log names no caller and no token. Each reason gets at most one line a minute, and the next line says how many were left out.
-- Changing the list needs a restart. Online checks have no rate limit yet.
+- Each caller gets a burst of 60 online checks, then 20 each second. Wardveil has at most 32 open at once. Beyond that it answers 503 at once and logs the reason `busy`, so one caller cannot use up Identity for everyone.
+- Changing the list needs a restart.
 
 This covers `/v1/status` only. Event routes keep their static tokens. Development only: no real issuer, credential or reader is configured anywhere.
 
