@@ -11,11 +11,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/GoreeCloud/identity/integrations/oidc/accesstoken"
 	"github.com/go-jose/go-jose/v4"
+	"github.com/go-jose/go-jose/v4/jwt"
 )
 
 type claims map[string]any
@@ -30,6 +33,28 @@ type space struct {
 	answer  atomic.Pointer[claims]
 	outage  atomic.Bool
 	checked atomic.Int64
+	own     *accesstoken.ClientKey // Wardveil's key, registered with this Space.
+	mu      sync.Mutex
+	used    map[string]bool // Proofs seen so far. Each works once.
+}
+
+// signedIn accepts only a new proof made with key, and no shared secret.
+func signedIn(r *http.Request, key *accesstoken.ClientKey, id, issuer string, used map[string]bool) bool {
+	if _, _, basic := r.BasicAuth(); basic || r.Method != http.MethodPost || r.URL.RawQuery != "" || r.PostFormValue("client_secret") != "" || r.PostFormValue("client_id") != id {
+		return false
+	}
+	raw, err := accesstoken.PublicKeys(key)
+	var keys jose.JSONWebKeySet
+	proof, parsed := jwt.ParseSigned(r.PostFormValue("client_assertion"), []jose.SignatureAlgorithm{jose.ES256})
+	if err != nil || parsed != nil || json.Unmarshal(raw, &keys) != nil {
+		return false
+	}
+	var got jwt.Claims
+	if proof.Claims(keys.Keys[0].Key, &got) != nil || got.Validate(jwt.Expected{Issuer: id, Subject: id, AnyAudience: jwt.Audience{issuer}}) != nil || got.ID == "" || used[got.ID] {
+		return false
+	}
+	used[got.ID] = true
+	return true
 }
 
 func newSpace(t *testing.T) *space {
@@ -38,7 +63,11 @@ func newSpace(t *testing.T) *space {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &space{t: t, key: key}
+	own, err := accesstoken.NewClientKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &space{t: t, key: key, own: own, used: map[string]bool{}}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		var out any
@@ -49,8 +78,10 @@ func newSpace(t *testing.T) *space {
 			out = jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, KeyID: "k", Algorithm: "RS256", Use: "sig"}}}
 		case "/introspect":
 			s.checked.Add(1)
-			id, secret, _ := r.BasicAuth()
-			if s.outage.Load() || id != "wardveil-api" || secret != "synthetic" {
+			s.mu.Lock()
+			known := signedIn(r, s.own, "wardveil-api", s.issuer(), s.used)
+			s.mu.Unlock()
+			if s.outage.Load() || !known {
 				w.WriteHeader(http.StatusBadGateway)
 				return
 			}
@@ -98,7 +129,11 @@ func (s *space) file(changes claims, mode os.FileMode) string {
 	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: s.Certificate().Raw}), 0o600); err != nil {
 		s.t.Fatal(err)
 	}
-	c := claims{"issuer": s.issuer(), "secret": "synthetic", "ca_file": ca, "intermediaries": []string{"mesh-api"}, "readers": []string{"person-1", "service-1"}}
+	keyFile := filepath.Join(dir, "wardveil.key")
+	if err := s.own.Save(keyFile); err != nil {
+		s.t.Fatal(err)
+	}
+	c := claims{"issuer": s.issuer(), "key_file": keyFile, "ca_file": ca, "intermediaries": []string{"mesh-api"}, "readers": []string{"person-1", "service-1"}}
 	maps.Copy(c, changes)
 	raw, _ := json.Marshal(c)
 	path := filepath.Join(dir, "callers.json")
@@ -154,12 +189,35 @@ func TestWardveilDecidesForTheRealCaller(t *testing.T) {
 
 func TestLoadRefusesUnsafeConfiguration(t *testing.T) {
 	s := newSpace(t)
+	dir := t.TempDir()
+	shared, text := filepath.Join(dir, "shared.key"), filepath.Join(dir, "text.key")
+	if err := s.own.Save(shared); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(text, []byte("synthetic, not a key"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// This key is usable, so only the relative path is wrong.
+	t.Chdir(dir)
+	const relative = "relative.key"
+	if err := s.own.Save(relative); err != nil {
+		t.Fatal(err)
+	}
 	for name, changes := range map[string]claims{
 		"no readers":         {"readers": []string{}},
 		"empty reader":       {"readers": []string{""}},
 		"no intermediary":    {"intermediaries": nil},
 		"empty intermediary": {"intermediaries": []string{""}},
-		"no secret":          {"secret": ""},
+		"no key":             {"key_file": ""},
+		"missing key":        {"key_file": "/nonexistent"},
+		"relative key":       {"key_file": relative},
+		"shared key":         {"key_file": shared},
+		"not a key":          {"key_file": text},
+		"a shared secret":    {"secret": "synthetic"},
+		"only a secret":      {"secret": "synthetic", "key_file": nil},
 		"plain HTTP":         {"issuer": strings.Replace(s.issuer(), "https", "http", 1)},
 		"missing CA":         {"ca_file": "/nonexistent"},
 		"untrusted issuer":   {"ca_file": ""},
