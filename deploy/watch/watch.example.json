@@ -1,0 +1,12 @@
+{
+  "host": "server.example",
+  "state": "/home/user/.local/state/wardveil-watch",
+  "docker": "/usr/bin/docker",
+  "scanner": "/home/user/.local/libexec/wardveil/trivy",
+  "skip": ["test-"],
+  "apps": {
+    "Vaultwarden": {"repository": "dani-garcia/vaultwarden", "image": "vaultwarden/server"}
+  },
+  "products": ["Docker", "Linux Kernel"],
+  "suppliers": {"GitHub": "github.com"}
+}
