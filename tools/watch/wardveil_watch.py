@@ -135,27 +135,36 @@ def run(args, timeout):
     return r.stdout
 
 
-def numbers(text):
-    """A plain release number as a tuple. Anything else, such as a beta or a commit, is None."""
-    m = re.fullmatch(r"[vV]?(\d+(?:\.\d+){0,3})", (text or "").strip())
-    return tuple((list(map(int, m[1].split("."))) + [0] * 4)[:4]) if m else None
+def numbers(text, edge=False):
+    """A release number as a tuple. A test version such as 2.0-rc1 counts only as the edge of a range."""
+    m = re.fullmatch(r"[vV]?(\d+(?:\.\d+){0,3})(-(?:alpha|beta|rc)[.\d]*)?", (text or "").strip())
+    if not m or m[2] and not edge:
+        return None
+    return tuple((list(map(int, m[1].split("."))) + [0] * 4)[:4]) + (-1 if m[2] else 0,)
 
 
-def inside(version, ranges):
+def inside(version, ranges, patched=""):
     """True or False when the published range is clear, None when it is not."""
-    have, answers = numbers(version), []
+    have, answers, ceiling = numbers(version), [], False
     if not have or not (ranges or "").strip():
         return None
     for group in ranges.split("||"):
+        if not re.fullmatch(r"\s*(?:(?:<=|>=|<|>|=)?\s*[^\s,<>=]+[\s,]*)+", group):
+            return None
         fits = True
-        for part in filter(None, (p.strip() for p in group.split(","))):
-            m = re.fullmatch(r"(<=|>=|<|>|=)?\s*(\S+)", part)
-            edge = numbers(m[2]) if m else None
+        for sign, number in re.findall(r"(<=|>=|<|>|=)?\s*([^\s,<>=]+)", group):
+            edge = numbers(number, True)
             if edge is None:
                 return None
-            fits &= {"<=": have <= edge, ">=": have >= edge, "<": have < edge, ">": have > edge, "=": have == edge}[m[1] or "="]
+            ceiling |= sign not in (">", ">=")
+            fits &= {"<=": have <= edge, ">=": have >= edge, "<": have < edge, ">": have > edge, "=": have == edge}[sign or "="]
         answers.append(fits)
-    return any(answers)
+    if not any(answers):
+        return False
+    # Makers also repair older lines, and often leave those out of the range.
+    fixes = [n for n in map(numbers, re.findall(r"\d+(?:\.\d+)+(?![\w.-])", patched or "")) if n]
+    same_line = any(have[:2] == n[:2] and have >= n for n in fixes)
+    return not (same_line or fixes and not ceiling and have >= max(fixes))
 
 
 def containers(config, call=run):
@@ -236,11 +245,11 @@ def check_advisories(config, seen, get, pause=0.5):
         except Failed as e:
             problems.append(f"{name}: {e}")
             continue
-        tag = running[0]["image"].rpartition(":")[2]
+        tag = running[0]["image"].partition("@")[0].rpartition(":")[2]
         version = next((v for v in (tag, running[0]["version"], *re.findall(r"\d+(?:\.\d+)+", f"{tag} {running[0]['version']}")) if numbers(v) and "." in v), "")
         for a in published:
             ranges = [v.get("vulnerable_version_range") or "" for v in a.get("vulnerabilities") or []]
-            answers = [inside(version, r) for r in ranges] or [None]
+            answers = [inside(version, v.get("vulnerable_version_range"), v.get("patched_versions")) for v in a.get("vulnerabilities") or []] or [None]
             hit = True in answers
             if not hit and not (None in answers and (a.get("published_at") or "") > ago(days=RECENT_DAYS)):
                 continue

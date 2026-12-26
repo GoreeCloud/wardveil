@@ -123,6 +123,24 @@ class Watch(unittest.TestCase):
         self.image = "v/vault:latest"
         self.assertEqual(one("< 1.0.0"), "review")
 
+    def test_ranges_as_makers_write_them(self):
+        for version, ranges, patched, answer in (
+                ("9.1.2", ">= 5.0.0", "9.3.0, 9.1.2, 7.2.7", False), ("9.1.1", ">= 5.0.0", "9.3.0, 9.1.2, 7.2.7", True),
+                ("9.2.0", "<= 9.2.0", "9.3.0, 9.1.2", True), ("9.1.2", "<= 9.2.0", "9.3.0, 9.1.2", False),
+                ("3.6.2", ">=2.13.1", "2.13.2", False), ("2.13.1", ">=2.13.1", "2.13.2", True), ("3.6.2", ">=2.13.1", "", True),
+                ("3.9.4", ">= 3.3.0 < 3.9.0", "3.9.0", False), ("3.5.0", ">= 3.3.0 < 3.9.0", "3.9.0", True),
+                ("9.2.2", ">= 7.2.4, <= 9.2.0-rc2", "", False), ("9.1.9", ">= 7.2.4, <= 9.2.0-rc2", "", True), ("9.2.0", "< 9.2.0-rc2", "", False),
+                ("1.5.0", "<= 1.5.0", "1.4.0", True), ("1.5.0", ">= 1.0", "1.6.0-beta", True),
+                ("7.2.1", "7.2.x, 4.0.x", "7.2.5", None), ("1.0-rc1", "< 2.0", "", None), ("1.0", "", "", None), ("1.0", "all < two", "", None),
+                ("1.0", "< 0.5 || >= 1.0, < 1.1", "", True), ("0.7", "< 0.5 || >= 1.0, < 1.1", "", False)):
+            self.assertIs(w.inside(version, ranges, patched), answer, (version, ranges, patched))
+
+    def test_a_pinned_image_keeps_its_version(self):
+        self.image = "localhost/v/vault:1.5.0-alpine@sha256:" + "a" * 64
+        self.advisories = [{"ghsa_id": "GHSA-1", "severity": "low", "published_at": TODAY, "summary": "s", "vulnerabilities": [{"vulnerable_version_range": "< 1.5.1", "patched_versions": ""}]}]
+        self.run_check()
+        self.assertEqual(self.levels(), {"app:Vault:GHSA-1": "normal"})
+
     def test_an_app_that_does_not_run_is_a_problem(self):
         self.image = "v/other:1"
         self.assertEqual(self.run_check(), 1)
