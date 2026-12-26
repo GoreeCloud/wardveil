@@ -1,0 +1,34 @@
+[Unit]
+Description=Wardveil check for published vulnerabilities and breaches
+Documentation=https://github.com/GoreeCloud/wardveil
+
+[Service]
+Type=oneshot
+# A failed job means that a check did not run. Findings alone do not fail it.
+ExecStartPre=/usr/bin/mkdir -p %h/.local/state/wardveil-watch/tmp %h/.local/state/wardveil-watch/scanner
+ExecStart=/usr/bin/python3 -I -B %h/.local/libexec/wardveil/wardveil_watch.py --config %h/.config/wardveil/watch.json check
+ExecStopPost=-/usr/bin/find %h/.local/state/wardveil-watch/tmp -mindepth 1 -delete
+# Large images are unpacked on disk, not in memory.
+Environment=TMPDIR=%h/.local/state/wardveil-watch/tmp
+Environment=TRIVY_CACHE_DIR=%h/.local/state/wardveil-watch/scanner
+Environment=TRIVY_DISABLE_TELEMETRY=true
+Environment=TRIVY_SKIP_VERSION_CHECK=true
+TimeoutStartSec=5400
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=3G
+TasksMax=128
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/wardveil-watch
+InaccessiblePaths=-%h/.ssh -%h/.gnupg
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
