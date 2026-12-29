@@ -1,0 +1,22 @@
+{
+  "artifact_sha256": {
+    "clamd/clamd": "9fbfa402d117665597d30bc78d0685c62d87ba5ac02349c2c5797f391d4e409e",
+    "clamdscan/clamdscan": "a41248a6d2e3b14fe87cf94baf2c28829bd571e63c042c11ed710d605034f39c",
+    "clamscan/clamscan": "6187c39e22c2c06c245ad6f5d74e8902d4dee97d10d109961fdde173e1ab0b06",
+    "freshclam/freshclam": "1a3ad93f0ce3683dae0499358f08092eb1440f0ebd85792cd6d5e73e761afac7",
+    "libclamav/libclamav.so": "07f1aafd532796ab4bdbcd72387ff9f36a2f343fd0024cf836a12e632973b784",
+    "libfreshclam/libfreshclam.so": "b795806bfde2dadf29bcf43ff8e2a8686cf603a370ff47e0fe37f744055c61e6",
+    "sigtool/sigtool": "e3a928d1848d1bdb3a47aa855176b96bf9694419d6fd2ea98a663cafd73ebf15",
+    "x86_64-unknown-linux-gnu/release/libclamav_rust.a": "b03d881d4ecdd63525c97622595a6cbd8fa8fc1dfcfe09790fdaae0b7e054a0e"
+  },
+  "build_exit": 0,
+  "build_log_sha256": "69c4fcefcc9f4b41ee1d181e29a384e8ddcf931d937522c93e2c898a9c1c98c9",
+  "changed_originals": [
+    "Cargo.lock"
+  ],
+  "lock_sha256": "20faca6a20b8e8effe24f5dc49bc3a3111ef4c57ddfe469f891e1c8b8fb69c3c",
+  "source_regular_files": 14599,
+  "synthetic_exit": 0,
+  "synthetic_log_sha256": "8714a16a3bd9b328e5e642372bdec3898dd8320bde3b948b241b812568b97748",
+  "verified_added_crate_files": 1121
+}
