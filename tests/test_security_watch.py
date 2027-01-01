@@ -26,11 +26,14 @@ class Watch(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.dir = pathlib.Path(temp.name)
         self.settings = {"host": os.uname().nodename, "state": str(self.dir / "state"), "docker": "/x/docker", "scanner": "/x/scan", "skip": ["test-"],
-                         "apps": {"Vault": {"repository": "a/vault", "image": "v/vault"}}, "products": ["Docker"], "suppliers": {"Shop": "shop.example"}}
+                         "apps": {"Vault": {"repository": "a/vault", "image": "v/vault"}},
+                         "parts": {"Phone: lib": {"file": "a/phone/main/versions.txt", "before": "LIB=", "ecosystem": "GIT", "package": "example.org/a/lib", "tag": "v{}", "known": "0.1"}},
+                         "products": ["Docker"], "suppliers": {"Shop": "shop.example"}}
         self.holes, self.results, self.scans, self.broken = [], True, [], set()
         self.kev = [{"cveID": f"CVE-2000-{n}", "vendorProject": "Old", "product": "Thing", "dateAdded": "2020-01-01", "vulnerabilityName": "n", "shortDescription": "d"} for n in range(1000)]
         self.breaches = [{"Name": f"B{n}", "Domain": f"b{n}.example", "AddedDate": "2020-01-01T00:00:00Z", "BreachDate": "2020-01-01", "DataClasses": []} for n in range(500)]
         self.advisories = []
+        self.versions, self.published, self.asked = "# LIB=9\nLIB=1.2\n", {"0.1": [{"id": "OLD-1"}]}, []
         self.image = "v/vault:1.5.0"
 
     def config(self, **change):
@@ -39,7 +42,17 @@ class Watch(unittest.TestCase):
         path.chmod(0o600)
         return w.Config(path)
 
-    def get(self, url):
+    def get(self, url, question=None, text=False):
+        if url == w.HOLES:
+            self.asked.append(question)
+            if "holes" in self.broken:
+                raise w.Failed("no answer")
+            pages = self.published.get(question["version"], [])
+            page = int(question.get("page_token", 0))
+            return {"vulns": pages[page:page + 1], **({"next_page_token": str(page + 1)} if page + 1 < len(pages) else {})}
+        if text:
+            self.assertEqual(url, "https://raw.githubusercontent.com/a/phone/main/versions.txt")
+            return self.versions
         name = "kev" if url == w.KEV else "breaches" if url == w.BREACHES else "advisories"
         if name in self.broken:
             raise w.Failed("no answer")
@@ -94,7 +107,7 @@ class Watch(unittest.TestCase):
     def test_a_failed_check_is_never_a_pass(self):
         self.holes = [hole()]
         self.run_check()
-        for broken in ("scan", "kev", "breaches", "advisories"):
+        for broken in ("scan", "kev", "breaches", "advisories", "holes"):
             self.broken = {broken}
             self.assertEqual(self.run_check(), 1, broken)
             self.assertIn("NOT CHECKED", self.out)
@@ -145,6 +158,27 @@ class Watch(unittest.TestCase):
         self.image = "v/other:1"
         self.assertEqual(self.run_check(), 1)
         self.assertIn("Vault is not running", self.out)
+
+    def test_parts_of_our_own_apps(self):
+        self.assertEqual(self.run_check(), 0)
+        self.assertEqual(self.levels(), {})
+        self.assertEqual([q["version"] for q in self.asked], ["0.1", "v1.2"], "a comment is not a version")
+        self.published["v1.2"] = [{"id": "CVE-2026-5", "summary": "s"}, {"id": "GHSA-6", "database_specific": {"severity": "HIGH"}},
+                                  {"id": "GHSA-7", "aliases": ["CVE-2000-5"]}, {"id": "CVE-2026-8", "withdrawn": TODAY}]
+        self.assertEqual(self.run_check(), 0)
+        self.assertEqual(self.levels(), {"part:Phone: lib:GHSA-7": "urgent", "part:Phone: lib:GHSA-6": "high", "part:Phone: lib:CVE-2026-5": "normal"})
+        self.versions = "LIB=1.3\n"
+        self.run_check()
+        self.assertEqual(self.levels(), {}, "a newer version ends them")
+
+    def test_an_answer_about_parts_has_to_prove_itself(self):
+        self.published["v1.2"] = [{"id": "CVE-2026-5"}]
+        self.run_check()
+        for versions, known, says in (("LIB=1.2\n", [], "old, known hole"), ("OTHER=1.2\n", [{"id": "OLD-1"}], "version was not found")):
+            self.versions, self.published = versions, {"0.1": known}
+            self.assertEqual(self.run_check(), 1)
+            self.assertIn(says, self.out)
+            self.assertIn("part:Phone: lib:CVE-2026-5", self.levels(), "an older finding must stay when its check fails")
 
     def test_products_and_suppliers(self):
         self.kev.append({**self.kev[0], "cveID": "CVE-2026-9", "vendorProject": "Docker", "product": "Engine", "dateAdded": TODAY})
@@ -198,7 +232,9 @@ class Watch(unittest.TestCase):
 
     def test_settings_are_strict(self):
         for change in ({"host": "other"}, {"docker": "docker"}, {"skip": [""]}, {"extra": 1}, {"suppliers": {"X": "https://x"}},
-                       {"apps": {"A": {"repository": "a/..", "image": "x"}}}):
+                       {"apps": {"A": {"repository": "a/..", "image": "x"}}}, {"parts": {"A": {}}},
+                       *({"parts": {"A": {**self.settings["parts"]["Phone: lib"], **bad}}} for bad in (
+                           {"file": "a/phone/../x/y"}, {"file": "https://x/y/z/a"}, {"before": ""}, {"ecosystem": "Other"}, {"tag": "v"}, {"package": "a b"}, {"known": 1}))):
             with self.assertRaises(w.Failed, msg=str(change)):
                 self.config(**change)
         path = self.dir / "settings.json"

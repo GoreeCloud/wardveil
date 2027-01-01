@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Wardveil security watch: published vulnerabilities and breaches that touch this host.
 
-`check` asks public sources and looks at the images of running containers.
+`check` asks public sources, and looks at the images of running containers and
+at the parts that are built into our own apps.
 `status` says whether every check really ran in time. `news` lists findings
 that nobody has handled yet. `handled` records what was decided about one, for
 a limited time. A finding ends only when a later check no longer sees it.
 
 It changes nothing, installs nothing and sends no private data: only the public
-names of upstream projects leave the host. A check that did not run is reported
+names and versions of upstream projects leave the host. A check that did not run is reported
 as a problem, never as a pass. No findings is not proof of safety.
 """
 import argparse
@@ -25,17 +26,20 @@ import time
 import urllib.error
 import urllib.request
 
-AGENT = "wardveil-watch/0.1 (+https://github.com/GoreeCloud/wardveil)"
+AGENT = "wardveil-watch/0.2 (+https://github.com/GoreeCloud/wardveil)"
 MAX_BYTES = 24 * 1024 * 1024
 KEV = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 BREACHES = "https://haveibeenpwned.com/api/v3/breaches"
 ADVISORIES = "https://api.github.com/repos/{}/security-advisories?per_page=100&sort=published&direction=desc"
+RAW = "https://raw.githubusercontent.com/{}"
+HOLES = "https://api.osv.dev/v1/query"
+CHECKS = ("containers", "exploited", "images", "apps", "parts", "breaches")
 FRESH_HOURS = 14      # twice a day, with room for a slow run
 RECENT_DAYS = 60      # how long an unclear or general notice stays worth reading
 BREACH_DAYS = 365
 MAX_HANDLED_DAYS = 30
 MAX_URGENT_DAYS = 3   # for what attackers already use
-SETTINGS = {"host", "state", "docker", "scanner", "skip", "apps", "products", "suppliers"}
+SETTINGS = {"host", "state", "docker", "scanner", "skip", "apps", "parts", "products", "suppliers"}
 
 
 class Failed(Exception):
@@ -74,6 +78,12 @@ class Config:
             if plain(name, 60) != name or type(app) is not dict or set(app) != {"repository", "image"} \
                     or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+", app["repository"]) or ".." in app["repository"]:
                 raise Failed("an app has an unusable name or address")
+        for name, part in d["parts"].items():
+            if plain(name, 60) != name or type(part) is not dict or set(part) != {"file", "before", "ecosystem", "package", "tag", "known"} \
+                    or not all(type(v) is str for v in part.values()) or not part["before"] or part["ecosystem"] not in ("GIT", "Maven") \
+                    or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){2,}", part["file"]) or ".." in part["file"] \
+                    or not re.fullmatch(r"[A-Za-z0-9._:/-]+", part["package"]) or part["tag"].count("{}") != 1:
+                raise Failed("a part has an unusable name, file or package")
         for name, domain in d["suppliers"].items():
             if plain(name, 60) != name or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", domain):
                 raise Failed("a supplier has an unusable name or domain")
@@ -111,8 +121,13 @@ class NoMove(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url):
-    request = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "application/json"})
+def fetch(url, question=None, text=False):
+    """The answer of a public source. A [question] is sent as JSON. [text] gives the page as it is."""
+    headers = {"User-Agent": AGENT, "Accept": "text/plain" if text else "application/json"}
+    data = None
+    if question is not None:
+        data, headers["Content-Type"] = json.dumps(question).encode(), "application/json"
+    request = urllib.request.Request(url, data, headers)
     try:
         with urllib.request.build_opener(NoMove).open(request, timeout=30) as r:
             body = r.read(MAX_BYTES + 1)
@@ -122,7 +137,7 @@ def fetch(url):
         raise Failed("no answer") from None
     if len(body) > MAX_BYTES:
         raise Failed("the answer is too large")
-    return json.loads(body)
+    return body.decode("utf-8", "replace") if text else json.loads(body)
 
 
 def run(args, timeout):
@@ -263,6 +278,49 @@ def check_advisories(config, seen, get, pause=0.5):
     return found, problems
 
 
+def holes(part, version, get):
+    """What is published about one version of a part. An empty answer alone is no proof, see `known` in check_parts."""
+    found, token = [], ""
+    for _ in range(20):
+        question = {"version": version, "package": {"name": part["package"], "ecosystem": part["ecosystem"]}}
+        answer = get(HOLES, {**question, "page_token": token} if token else question)
+        found += answer.get("vulns") or []
+        token = answer.get("next_page_token") or ""
+        if not token:
+            return [v for v in found if not v.get("withdrawn")]
+    raise Failed("the answer never ends")
+
+
+def check_parts(config, exploited, get, pause=0.5):
+    """Libraries and programs that are built into our own apps. The app's source says which version is in it."""
+    found, problems, files = {}, [], {}
+    for name, part in config.parts.items():
+        try:
+            if part["file"] not in files:
+                files[part["file"]] = get(RAW.format(part["file"]), text=True)
+            m = re.search(r"(?m)^\s*" + re.escape(part["before"]) + r"([A-Za-z0-9][A-Za-z0-9._+-]*)", files[part["file"]])
+            if not m:
+                raise Failed("its version was not found")
+            # An old version with a known hole. If the source does not find that one either, "nothing found" means nothing.
+            if part["known"] and not holes(part, part["known"], get):
+                raise Failed("the source did not find an old, known hole")
+            published = holes(part, part["tag"].format(m[1]), get)
+            time.sleep(pause)
+        except Failed as e:
+            problems.append(f"{name}: {e}")
+            continue
+        for v in published:
+            names = {v["id"], *(v.get("aliases") or [])}
+            severity = plain((v.get("database_specific") or {}).get("severity") or "not rated", 20)
+            used = sorted(names & exploited)
+            found[f"part:{name}:{plain(v['id'], 40)}"] = {
+                "level": "urgent" if used else "high" if severity.lower() in ("critical", "high") else "normal",
+                "title": f"{name} {m[1]}: {plain(v.get('summary') or v.get('details'), 150)}",
+                "detail": f"Severity: {severity}. Published {plain(v.get('published'), 10)}." + (" Attackers use it." if used else "") + " Does the app use the affected part?",
+                "link": f"https://osv.dev/vulnerability/{plain(v['id'], 40)}", "items": sorted(names)}
+    return found, problems
+
+
 def check_breaches(config, get):
     listed = get(BREACHES)
     if len(listed) < 500:
@@ -281,7 +339,7 @@ def check_breaches(config, get):
 
 def merge(state, check, found):
     """Replace what one check found before. What it no longer sees has ended."""
-    prefix = {"images": "image:", "apps": "app:", "exploited": "exploited:", "breaches": "breach:"}[check]
+    prefix = {"images": "image:", "apps": "app:", "parts": "part:", "exploited": "exploited:", "breaches": "breach:"}[check]
     old, stamp = state.data["findings"], now().isoformat()
     for key in [k for k in old if k.startswith(prefix) and k not in found]:
         state.data["ended"] = [{"id": key, "title": old.pop(key)["title"], "ended": stamp}] + state.data["ended"][:199]
@@ -316,17 +374,24 @@ def check(config, state, get=fetch, call=run, pause=0.5):
             raise Failed("it needs the container list and the list of used holes")
         merge(state, "images", check_images(config, seen, exploited, call))
 
-    def apps():
-        if not seen:
-            raise Failed("it needs the container list")
-        found, problems = check_advisories(config, seen, get, pause)
+    def keep(name, found, problems):
         if problems:
             # Keep the older findings: an app that could not be checked is not a clean app.
             state.data["findings"].update({k: {**v, "first": state.data["findings"].get(k, {}).get("first", now().isoformat()), "last": now().isoformat()} for k, v in found.items()})
             raise Failed("; ".join(problems))
-        merge(state, "apps", found)
+        merge(state, name, found)
 
-    for name, work in (("containers", look), ("exploited", known), ("images", images), ("apps", apps), ("breaches", lambda: merge(state, "breaches", check_breaches(config, get)))):
+    def apps():
+        if not seen:
+            raise Failed("it needs the container list")
+        keep("apps", *check_advisories(config, seen, get, pause))
+
+    def parts():
+        if exploited is None:
+            raise Failed("it needs the list of used holes")
+        keep("parts", *check_parts(config, exploited, get, pause))
+
+    for name, work in (("containers", look), ("exploited", known), ("images", images), ("apps", apps), ("parts", parts), ("breaches", lambda: merge(state, "breaches", check_breaches(config, get)))):
         attempt(name, work)
     state.data["checked"] = now().isoformat()
     state.save()
@@ -346,7 +411,7 @@ def open_findings(state):
 def status(config, state):
     """0 only when every check worked within the last hours."""
     late = 0
-    for name in ("containers", "exploited", "images", "apps", "breaches"):
+    for name in CHECKS:
         s = state.data["checks"].get(name, {"ok": "", "error": "it never ran"})
         if s["error"] or s["ok"] < ago(hours=FRESH_HOURS):
             late += 1
@@ -354,7 +419,7 @@ def status(config, state):
     if state.data.get("skipped"):
         print(f"Left out on purpose: {', '.join(state.data['skipped'])}")
     waiting = open_findings(state)
-    print(f"{config.host}: {5 - late} of 5 checks are current. {len(waiting)} findings wait, {len(state.data['findings']) - len(waiting)} are handled for now. Last run: {state.data.get('checked', 'never')}")
+    print(f"{config.host}: {len(CHECKS) - late} of {len(CHECKS)} checks are current. {len(waiting)} findings wait, {len(state.data['findings']) - len(waiting)} are handled for now. Last run: {state.data.get('checked', 'never')}")
     return 1 if late else 0
 
 
