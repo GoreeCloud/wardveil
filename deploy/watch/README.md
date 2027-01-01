@@ -13,10 +13,28 @@ own packages and settings.
 | `exploited` | CISA list of exploited vulnerabilities | A recent entry names a product you use, and any image finding on the list becomes urgent |
 | `images` | Trivy and its vulnerability database | High and critical holes that have a fix, and any hole that attackers use |
 | `apps` | Security advisories on GitHub | The maker says that the running version is affected, or the range is unclear |
+| `parts` | OSV database, and the source of our own apps | A library or program that is built into an app has a published hole |
 | `breaches` | Have I Been Pwned list of breached sites | A supplier had a breach within the last year |
 
 A check that did not run is reported as `NOT CHECKED` and fails the job. Its older
 findings stay. A finding ends only when a later check no longer sees it.
+
+## Parts of our own apps
+
+An app on a phone carries its own libraries, and no container scan sees them. Each
+entry in `parts` names one of them:
+
+| Setting | Meaning |
+| --- | --- |
+| `file` | Where the app's source says the version: owner, repository, branch and path on GitHub |
+| `before` | The text right before the version in that file |
+| `ecosystem`, `package` | How OSV names the part: `GIT` with an address, or `Maven` |
+| `tag` | How its maker writes a version, such as `openssl-{}` |
+| `known` | An old version with a known hole. Leave it empty only if none has one |
+
+OSV answers a wrong name and a clean part alike: with nothing. So each check first
+asks about `known`, and fails if that finds nothing. OSV may also name a version
+that the maker has repaired already, so read a finding before acting on it.
 
 ## Use
 
@@ -46,7 +64,8 @@ finding returns sooner when something new is added to it.
 
 - Access to Docker is as powerful as root. The watch only lists and reads images.
 - Not covered: stopped containers, repositories, phones, and programs installed
-  outside packages and containers.
+  outside packages and containers. Parts of apps are covered only if they are listed,
+  and by the version in the source, which can be newer than the installed app.
 - Apps whose makers publish no advisories on GitHub are covered only by the image
   scan. Holes without a fix are counted, not listed.
 - The breach list covers suppliers, not the addresses of people.

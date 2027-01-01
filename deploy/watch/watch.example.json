@@ -7,6 +7,10 @@
   "apps": {
     "Vaultwarden": {"repository": "dani-garcia/vaultwarden", "image": "vaultwarden/server"}
   },
+  "parts": {
+    "Terminal: OpenSSL": {"file": "GoreeCloud/terminal/main/engines/versions.txt", "before": "OPENSSL=", "ecosystem": "GIT",
+                          "package": "github.com/openssl/openssl", "tag": "openssl-{}", "known": "openssl-3.5.0"}
+  },
   "products": ["Docker", "Linux Kernel"],
   "suppliers": {"GitHub": "github.com"}
 }
